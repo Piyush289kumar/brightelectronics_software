@@ -163,7 +163,7 @@ class ComplainObserver
             'account_id' => $account->id,
             'store_id' => $complain->store_id ?? 1,
             'date' => now(),
-            'transaction_type' => 'credit',
+            'transaction_type' => 'debit',
             'amount' => 200,
             'narration' => 'Visit Charge - ' . $complain->complain_id,
             'complain_id' => $complain->id,

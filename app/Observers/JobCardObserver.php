@@ -110,7 +110,7 @@ class JobCardObserver
                     'store_id' => $storeId,
                     'complain_id' => $jobCard->complain_id,
                     'date' => now(),
-                    'transaction_type' => 'credit',
+                    'transaction_type' => 'debit',
                     'amount' => (float) $jobCard->advance_amount,
                 ]
             );
@@ -135,7 +135,7 @@ class JobCardObserver
                     'store_id' => $storeId,
                     'complain_id' => $jobCard->complain_id,
                     'date' => now(),
-                    'transaction_type' => 'credit',
+                    'transaction_type' => 'debit',
                     'amount' => (float) $jobCard->on_delivery_amount,
                 ]
             );

@@ -224,8 +224,8 @@ class Ledger extends Model
         float $amount
     ): float {
         return match ($type) {
-            'debit' => $amount,
-            'credit' => -$amount,
+            'debit' => $amount, // Money IN
+            'credit' => -$amount, // Money OUT
             default => 0,
         };
     }

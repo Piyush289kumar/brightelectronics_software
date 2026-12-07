@@ -51,12 +51,19 @@ class LedgerResource extends BaseResource
 
                 Forms\Components\Select::make('store_id')
                     ->label('Branch')
-                    ->relationship('store', 'name')
-                    ->searchable()
+                    ->relationship(
+                        name: 'store',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: fn($query) => $query->orderBy('name')
+                    )
+                    ->getOptionLabelFromRecordUsing(
+                        fn($record) => "{$record->name} ({$record->code})"
+                    )
+                    ->searchable(['name', 'code'])
                     ->preload()
                     ->live()
                     ->afterStateUpdated(function (Forms\Set $set, Forms\Get $get, $state) {
-                        if (!$state || !$get('payment_mode')) {
+                        if (!$state) {
                             $set('account_id', null);
                             return;
                         }
@@ -75,11 +82,25 @@ class LedgerResource extends BaseResource
                     }),
 
                 Forms\Components\Select::make('account_id')
-                    ->relationship('account', 'account_name') // ✅ Fix here
-                    // ->searchable()
-                    ->preload()
+                    ->label('Account')
+                    ->options(function (Forms\Get $get) {
+                        $storeId = $get('store_id');
+
+                        if (!$storeId) {
+                            return [];
+                        }
+
+                        return \App\Models\Account::query()
+                            ->where('store_id', $storeId)
+                            ->where('is_active', true)
+                            ->orderBy('account_name')
+                            ->pluck('account_name', 'id')
+                            ->toArray();
+                    })
+                    ->searchable()
                     ->required()
-                    ->label('Account'),
+                    ->live()
+                    ->placeholder('Select account'),
             ]),
 
 
