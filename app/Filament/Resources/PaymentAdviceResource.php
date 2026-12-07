@@ -17,6 +17,9 @@ use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use pxlrbt\FilamentExcel\Actions\Tables\ExportBulkAction;
+use pxlrbt\FilamentExcel\Exports\ExcelExport;
+use pxlrbt\FilamentExcel\Columns\Column;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Carbon;
 use TomatoPHP\FilamentDocs\Filament\Resources\DocumentResource\Pages\PrintDocument;
@@ -202,7 +205,81 @@ class PaymentAdviceResource extends BaseResource
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
-                //
+                // 1. Branch Filter (scoped to user's allowed stores)
+                Tables\Filters\SelectFilter::make('store_id')
+                    ->label('Branch')
+                    ->relationship(
+                        name: 'store',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: function (Builder $query) {
+                            $user = Auth::user();
+
+                            if (!$user) {
+                                return $query->whereRaw('1 = 0');
+                            }
+
+                            if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                return $query->orderBy('name');
+                            }
+
+                            $storeIds = $user->multi_store_id ?? [];
+
+                            return $query
+                                ->whereIn('id', is_array($storeIds) ? $storeIds : [])
+                                ->orderBy('name');
+                        }
+                    )
+                    ->getOptionLabelFromRecordUsing(fn($record) => "{$record->name} ({$record->code})")
+                    ->searchable(['name', 'code'])
+                    ->preload(),
+
+                // 2. Vendor Filter (Name + Code)
+                Tables\Filters\SelectFilter::make('vendor_id')
+                    ->label('Vendor')
+                    ->relationship(
+                        name: 'vendor',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: fn(Builder $query) => $query->orderBy('name')
+                    )
+                    ->getOptionLabelFromRecordUsing(fn($record) => "{$record->name} ({$record->code})")
+                    ->searchable(['name', 'code'])
+                    ->preload(),
+
+                // 3. Payment Date Range Filter (From – To)
+                Tables\Filters\Filter::make('date_range')
+                    ->label('Payment Date')
+                    ->form([
+                        Forms\Components\Grid::make(2)->schema([
+                            Forms\Components\DatePicker::make('from')
+                                ->label('From Date'),
+                            Forms\Components\DatePicker::make('until')
+                                ->label('To Date'),
+                        ]),
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return $query
+                            ->when(
+                                $data['from'] ?? null,
+                                fn(Builder $query, $date) => $query->whereDate('date', '>=', $date)
+                            )
+                            ->when(
+                                $data['until'] ?? null,
+                                fn(Builder $query, $date) => $query->whereDate('date', '<=', $date)
+                            );
+                    })
+                    ->indicateUsing(function (array $data): array {
+                        $indicators = [];
+
+                        if ($data['from'] ?? null) {
+                            $indicators['from'] = 'From: ' . Carbon::parse($data['from'])->format('d-m-Y');
+                        }
+
+                        if ($data['until'] ?? null) {
+                            $indicators['until'] = 'To: ' . Carbon::parse($data['until'])->format('d-m-Y');
+                        }
+
+                        return $indicators;
+                    }),
             ])
             ->actions([
                 Tables\Actions\ActionGroup::make([
@@ -424,6 +501,23 @@ class PaymentAdviceResource extends BaseResource
 
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
+                    ExportBulkAction::make()
+                        ->label('Export')
+                        ->exports([
+                            ExcelExport::make('payment-advices')
+                                ->fromTable()
+                                ->withColumns([
+                                    Column::make('vendor.name')
+                                        ->heading('Vendor')
+                                        ->formatStateUsing(
+                                            fn($record) => $record->vendor
+                                                ? "{$record->vendor->name} ({$record->vendor->code})"
+                                                : '-'
+                                        ),
+                                ])
+                                ->withFilename(fn() => 'payment-advices-' . now()->format('Y-m-d-His'))
+                                ->withWriterType(\Maatwebsite\Excel\Excel::XLSX),
+                        ]),
                     Tables\Actions\DeleteBulkAction::make(),
                 ]),
             ]);
