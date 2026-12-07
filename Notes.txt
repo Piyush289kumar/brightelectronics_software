@@ -16,3 +16,7 @@ And in Purchase Invoice module when we do payment use only payment method is IMP
 ------------------
 
 ALTER TABLE `payments` ADD `account_id` BIGINT(20) UNSIGNED NULL DEFAULT NULL AFTER `invoice_id`;
+
+
+ALTER TABLE `ledgers`
+ADD COLUMN `transfer_group_id` CHAR(36) NULL AFTER journal_entry_id;

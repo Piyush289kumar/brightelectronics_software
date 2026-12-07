@@ -14,6 +14,10 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Filament\Tables\Columns\Summarizers\Sum;
+use App\Models\Account;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class LedgerResource extends BaseResource
 {
@@ -213,7 +217,193 @@ class LedgerResource extends BaseResource
 
     public static function table(Table $table): Table
     {
+
         return $table
+
+            ->headerActions([
+                Tables\Actions\Action::make('transfer_funds')
+                    ->label('Account Transfer')
+                    ->icon('heroicon-o-arrows-right-left')
+                    ->color('primary')
+                    ->modalHeading('Transfer Between Accounts')
+                    ->modalDescription('Creates pending Credit (Out) and Debit (In) ledger entries. Account balances update only after Admin verification.')
+                    ->modalWidth('2xl')
+                    ->form([
+                        Grid::make(2)->schema([
+                            Forms\Components\Select::make('store_id')
+                                ->label('Branch')
+                                ->relationship(
+                                    name: 'store',
+                                    titleAttribute: 'name',
+                                    modifyQueryUsing: fn($query) => $query->orderBy('name')
+                                )
+                                ->getOptionLabelFromRecordUsing(fn($record) => "{$record->name} ({$record->code})")
+                                ->searchable(['name', 'code'])
+                                ->preload()
+                                ->live()
+                                ->afterStateUpdated(function (Forms\Set $set) {
+                                    $set('from_account_id', null);
+                                    $set('to_account_id', null);
+                                })
+                                ->required(),
+
+                            Forms\Components\DatePicker::make('date')
+                                ->label('Transfer Date')
+                                ->default(now())
+                                ->required(),
+                        ]),
+
+                        Grid::make(2)->schema([
+                            Forms\Components\Select::make('from_account_id')
+                                ->label('From Account (Money OUT - Credit)')
+                                ->options(function (Forms\Get $get) {
+                                    $storeId = $get('store_id');
+                                    if (!$storeId) {
+                                        return [];
+                                    }
+
+                                    return Account::query()
+                                        ->where('store_id', $storeId)
+                                        ->where('is_active', true)
+                                        ->get()
+                                        ->mapWithKeys(fn($acc) => [
+                                            $acc->id => "{$acc->account_name} (₹" . number_format((float) $acc->current_balance, 2) . ")"
+                                        ])
+                                        ->toArray();
+                                })
+                                ->searchable()
+                                ->live()
+                                ->afterStateUpdated(function (Forms\Set $set, Forms\Get $get, $state) {
+                                    if ($state && $get('to_account_id') == $state) {
+                                        $set('to_account_id', null);
+                                    }
+                                })
+                                ->required(),
+
+                            Forms\Components\Select::make('to_account_id')
+                                ->label('To Account (Money IN - Debit)')
+                                ->options(function (Forms\Get $get) {
+                                    $storeId = $get('store_id');
+                                    $fromId = $get('from_account_id');
+                                    if (!$storeId) {
+                                        return [];
+                                    }
+
+                                    return Account::query()
+                                        ->where('store_id', $storeId)
+                                        ->where('is_active', true)
+                                        ->when($fromId, fn($q) => $q->where('id', '!=', $fromId))
+                                        ->get()
+                                        ->mapWithKeys(fn($acc) => [
+                                            $acc->id => "{$acc->account_name} (₹" . number_format((float) $acc->current_balance, 2) . ")"
+                                        ])
+                                        ->toArray();
+                                })
+                                ->different('from_account_id')
+                                ->searchable()
+                                ->required(),
+                        ]),
+
+                        Grid::make(3)->schema([
+                            Forms\Components\TextInput::make('amount')
+                                ->label('Transfer Amount')
+                                ->numeric()
+                                ->minValue(1)
+                                ->prefix('₹')
+                                ->required(),
+
+                            Forms\Components\Select::make('payment_mode')
+                                ->label('Transfer Mode')
+                                ->options([
+                                    'Cash' => 'Cash (Deposit / Withdrawal)',
+                                    'Bank Transfer' => 'Bank Transfer',
+                                    'NEFT' => 'NEFT',
+                                    'RTGS' => 'RTGS',
+                                    'IMPS' => 'IMPS',
+                                    'UPI' => 'UPI',
+                                    'Cheque' => 'Cheque',
+                                ])
+                                ->default('Cash')
+                                ->live()
+                                ->required(),
+
+                            Forms\Components\TextInput::make('reference')
+                                ->label('Reference / Slip No.')
+                                ->placeholder('Deposit slip / UTR / Cheque No.')
+                                ->nullable(),
+                        ]),
+
+                        Forms\Components\TextInput::make('narration')
+                            ->label('Remarks / Narration')
+                            ->placeholder('e.g., Cash deposited into Current Account')
+                            ->columnSpanFull(),
+
+                        Forms\Components\FileUpload::make('payment_reference_image_path')
+                            ->label('Deposit Slip / Transfer Receipt')
+                            ->image()
+                            ->directory('payment-references')
+                            ->disk('public')
+                            ->visibility('public')
+                            ->maxSize(10240)
+                            ->nullable()
+                            ->columnSpanFull(),
+                    ])
+                    ->action(function (array $data): void {
+                        DB::transaction(function () use ($data) {
+                            $fromAccount = Account::lockForUpdate()->findOrFail($data['from_account_id']);
+                            $toAccount = Account::lockForUpdate()->findOrFail($data['to_account_id']);
+
+                            if ((float) $fromAccount->current_balance < (float) $data['amount']) {
+                                Notification::make()
+                                    ->title('Insufficient Balance')
+                                    ->body("{$fromAccount->account_name} only has ₹" . number_format((float) $fromAccount->current_balance, 2))
+                                    ->danger()
+                                    ->send();
+
+                                throw new \RuntimeException('Insufficient source account balance.');
+                            }
+
+                            $groupId = (string) Str::uuid();
+                            $note = filled($data['narration'] ?? null) ? " — {$data['narration']}" : '';
+
+                            // 1. Source Account: Money OUT ('credit' in your Ledger model)
+                            Ledger::create([
+                                'store_id' => $data['store_id'],
+                                'account_id' => $fromAccount->id,
+                                'date' => $data['date'],
+                                'transaction_type' => 'credit',
+                                'payment_mode' => $data['payment_mode'],
+                                'amount' => $data['amount'],
+                                'reference' => $data['reference'] ?? null,
+                                'narration' => "Transfer Out to {$toAccount->account_name}{$note}",
+                                'payment_reference_image_path' => $data['payment_reference_image_path'] ?? null,
+                                'transfer_group_id' => $groupId,
+                                'is_reconciled' => false, // Pending Admin Verification
+                            ]);
+
+                            // 2. Destination Account: Money IN ('debit' in your Ledger model)
+                            Ledger::create([
+                                'store_id' => $data['store_id'],
+                                'account_id' => $toAccount->id,
+                                'date' => $data['date'],
+                                'transaction_type' => 'debit',
+                                'payment_mode' => $data['payment_mode'],
+                                'amount' => $data['amount'],
+                                'reference' => $data['reference'] ?? null,
+                                'narration' => "Transfer In from {$fromAccount->account_name}{$note}",
+                                'payment_reference_image_path' => $data['payment_reference_image_path'] ?? null,
+                                'transfer_group_id' => $groupId,
+                                'is_reconciled' => false, // Pending Admin Verification
+                            ]);
+                        });
+
+                        Notification::make()
+                            ->title('Transfer Entry Recorded')
+                            ->body('Pending Admin verification before account balances are updated.')
+                            ->warning()
+                            ->send();
+                    }),
+            ])
             ->columns([
 
                 Tables\Columns\IconColumn::make('is_reconciled')
@@ -435,8 +625,10 @@ class LedgerResource extends BaseResource
 
                 Tables\Filters\TernaryFilter::make('is_reconciled')
                     ->label('Reconciled')
-                    ->boolean()
-                    ->default(true),
+                    ->placeholder('All Entries')
+                    ->trueLabel('Verified Only')
+                    ->falseLabel('Pending Verification')
+                    ->default('Verified Only'),
 
                 Tables\Filters\SelectFilter::make('account_id')
                     ->relationship('account', 'account_name')->label('Account')
@@ -444,6 +636,7 @@ class LedgerResource extends BaseResource
             ->actions([
 
                 Tables\Actions\ActionGroup::make([
+
                     Tables\Actions\EditAction::make()
                         ->disabled(function ($record) {
                             $user = auth()->user();
@@ -461,6 +654,40 @@ class LedgerResource extends BaseResource
                             return $record->is_reconciled;
                         }),
 
+                    Tables\Actions\Action::make('verify_transfer')
+                        ->label('Verify & Complete')
+                        ->icon('heroicon-o-check-badge')
+                        ->color('success')
+                        ->requiresConfirmation()
+                        ->modalHeading('Verify Transaction & Update Balances')
+                        ->modalDescription(fn(Ledger $record) => $record->transfer_group_id
+                            ? 'This will verify BOTH sides of this account transfer and update both account balances immediately.'
+                            : 'This will mark the ledger entry as reconciled and update the account balance.')
+                        ->visible(
+                            fn(Ledger $record): bool => !$record->is_reconciled
+                                && auth()->user()->hasAnyRole(['Administrator', 'Developer', 'admin'])
+                        )
+                        ->action(function (Ledger $record): void {
+                            DB::transaction(function () use ($record) {
+                                if ($record->transfer_group_id) {
+                                    $entries = Ledger::where('transfer_group_id', $record->transfer_group_id)
+                                        ->where('is_reconciled', false)
+                                        ->get();
+
+                                    foreach ($entries as $entry) {
+                                        $entry->update(['is_reconciled' => true]);
+                                    }
+                                } else {
+                                    $record->update(['is_reconciled' => true]);
+                                }
+                            });
+
+                            Notification::make()
+                                ->title('Transaction Verified')
+                                ->body('Account balances have been updated.')
+                                ->success()
+                                ->send();
+                        }),
                     Tables\Actions\DeleteAction::make()
                         ->disabled(function ($record) {
                             $user = auth()->user();

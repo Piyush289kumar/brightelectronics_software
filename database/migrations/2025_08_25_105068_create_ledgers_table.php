@@ -39,6 +39,7 @@ return new class extends Migration {
 
             // 🔗 Reference to journal entry
             $table->foreignId('journal_entry_id')->nullable()->constrained();
+            $table->uuid('transfer_group_id')->nullable();
             $table->foreignId('complain_id')->nullable()->constrained();
             $table->foreignId('job_card_id')->nullable()->constrained();
 

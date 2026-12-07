@@ -16,11 +16,12 @@ class Ledger extends Model
         'account_id',
         'store_id',
         'date',
-        'transaction_type', // debit / credit
+        'transaction_type', // debit = Money IN, credit = Money OUT
         'payment_mode',
         'amount',
         'balance',
         'journal_entry_id',
+        'transfer_group_id',
         'complain_id',
         'job_card_id',
         'reference',
@@ -231,4 +232,9 @@ class Ledger extends Model
     }
 
 
+    public function transferPair()
+    {
+        return $this->hasOne(self::class, 'transfer_group_id', 'transfer_group_id')
+            ->where('id', '!=', $this->id);
+    }
 }
