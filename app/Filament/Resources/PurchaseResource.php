@@ -1041,187 +1041,407 @@ class PurchaseResource extends BaseResource
                 Tables\Actions\BulkActionGroup::make([
 
 
+                    // BulkAction::make('bulkMakePayment')
+                    //     ->label('Make Payment')
+                    //     ->icon('heroicon-m-banknotes')
+                    //     ->color('warning')
+                    //     ->requiresConfirmation()
+                    //     ->modalWidth('7xl')
+
+                    //     /* ---------------------------------
+                    //         FORM
+                    //     --------------------------------- */
+                    //     ->form(function (?Collection $records) {
+
+                    //         $records ??= collect();
+
+                    //         $rows = $records
+                    //             ->filter(
+                    //                 fn($r) =>
+                    //                     $r->document_type === 'purchase'
+                    //                     && in_array($r->status, ['draft', 'pending'])
+                    //             )
+                    //             ->map(function ($record) {
+
+                    //                 $balance = $record->balance;
+
+                    //                 return [
+                    //                     'invoice_id' => $record->id,
+                    //                     'invoice_no' => $record->number,
+                    //                     'amount' => number_format($balance, 2, '.', ''),
+                    //                     'payment_date' => now(),
+                    //                 ];
+                    //             })
+                    //             ->values()
+                    //             ->toArray();
+
+                    //         return [
+                    //             Repeater::make('payments')
+                    //                 ->label('Payments')
+                    //                 ->schema([
+
+                    //                     Grid::make(2)->schema([
+
+
+                    //                         Hidden::make('invoice_id'),
+
+                    //                         TextInput::make('invoice_no')
+                    //                             ->label('Invoice')
+                    //                             ->disabled(),
+
+                    //                         TextInput::make('amount')
+                    //                             ->label('Amount to Pay')
+                    //                             ->numeric()
+                    //                             ->readOnly()
+                    //                             ->dehydrated(true)
+                    //                             ->required(),
+
+                    //                         Select::make('account_id')
+                    //                             ->label('Pay From Current Bank')
+                    //                             ->options(
+                    //                                 Account::query()
+                    //                                     ->where('account_type', 'current_bank')
+                    //                                     ->where('is_active', true)
+                    //                                     ->pluck('account_name', 'id')
+                    //                             )
+                    //                             ->searchable()
+                    //                             ->preload()
+                    //                             ->required(),
+
+                    //                         DatePicker::make('payment_date')
+                    //                             ->default(now())
+                    //                             ->required(),
+
+                    //                         Select::make('method')
+                    //                             ->required()
+                    //                             ->options([
+                    //                                 'cash' => 'Cash',
+                    //                                 'bank' => 'Bank Transfer',
+                    //                                 'current_bank' => 'Current Bank',
+                    //                                 'imps' => 'IMPS',
+                    //                                 'neft' => 'NEFT',
+                    //                                 'upi' => 'UPI',
+                    //                                 'cheque' => 'Cheque',
+                    //                                 'card' => 'Card',
+                    //                             ])
+                    //                             ->default('imps')
+                    //                             ->required(),
+
+                    //                         TextInput::make('reference_no')
+                    //                             ->label('Reference No.')->columnSpanFull(),
+                    //                     ]),
+
+                    //                 ])
+                    //                 ->default($rows)
+                    //                 ->reorderable(false)
+                    //                 ->addable(false)
+                    //                 ->deletable(false)
+                    //                 ->disabled(fn() => empty($rows)),
+                    //         ];
+                    //     })
+
+                    //     /* ---------------------------------
+                    //         ACTION
+                    //     --------------------------------- */
+                    //     ->action(function (?Collection $records, array $data, BulkAction $action) {
+
+                    //         if (empty($data['payments'])) {
+                    //             return;
+                    //         }
+
+                    //         $error = DB::transaction(function () use ($data) {
+
+                    //             // Get all selected account IDs.
+                    //             $accountIds = collect($data['payments'])
+                    //                 ->pluck('account_id')
+                    //                 ->filter()
+                    //                 ->unique()
+                    //                 ->values();
+
+                    //             // Lock accounts to prevent concurrent balance changes.
+                    //             $accounts = Account::query()
+                    //                 ->where('account_type', 'current_bank')
+                    //                 ->where('is_active', true)
+                    //                 ->whereIn('id', $accountIds)
+                    //                 ->lockForUpdate()
+                    //                 ->get()
+                    //                 ->keyBy('id');
+
+                    //             // Validate accounts and total payment amounts first.
+                    //             $requiredAmounts = [];
+
+                    //             foreach ($data['payments'] as $row) {
+
+                    //                 $accountId = $row['account_id'] ?? null;
+
+                    //                 if (!$accountId || !$accounts->has($accountId)) {
+                    //                     return 'Please select a valid current bank account for every invoice.';
+                    //                 }
+
+                    //                 $requiredAmounts[$accountId] =
+                    //                     ($requiredAmounts[$accountId] ?? 0) + (float) $row['amount'];
+                    //             }
+
+                    //             foreach ($requiredAmounts as $accountId => $requiredAmount) {
+
+                    //                 $account = $accounts->get($accountId);
+                    //                 $balance = (float) $account->current_balance;
+
+                    //                 if ($requiredAmount > $balance) {
+                    //                     return 'Insufficient balance in ' . $account->account_name .
+                    //                         '. Available: ₹' . number_format($balance, 2) .
+                    //                         ', Required: ₹' . number_format($requiredAmount, 2);
+                    //                 }
+                    //             }
+
+                    //             // All accounts have sufficient balance. Now create payments.
+                    //             foreach ($data['payments'] as $row) {
+
+                    //                 $invoice = Invoice::find($row['invoice_id']);
+
+                    //                 if (
+                    //                     !$invoice ||
+                    //                     $invoice->document_type !== 'purchase' ||
+                    //                     $invoice->status === 'paid'
+                    //                 ) {
+                    //                     continue;
+                    //                 }
+
+                    //                 Payment::create([
+                    //                     'invoice_id' => $invoice->id,
+                    //                     'payable_id' => $invoice->id,
+                    //                     'payable_type' => Invoice::class,
+                    //                     'account_id' => $row['account_id'],
+                    //                     'type' => 'outgoing',
+                    //                     'amount' => $row['amount'],
+                    //                     'payment_date' => $row['payment_date'],
+                    //                     'method' => $row['method'],
+                    //                     'reference_no' => $row['reference_no'] ?? null,
+                    //                     'status' => 'completed',
+                    //                     'received_by' => auth()->id(),
+                    //                     'created_by' => auth()->id(),
+                    //                 ]);
+                    //             }
+
+                    //             return null;
+                    //         });
+
+                    //         if ($error) {
+                    //             Notification::make()
+                    //                 ->danger()
+                    //                 ->title('Bulk Payment Failed')
+                    //                 ->body($error)
+                    //                 ->persistent()
+                    //                 ->send();
+
+                    //             $action->halt();
+                    //         }
+                    //     }),
+
+
                     BulkAction::make('bulkMakePayment')
-                        ->label('Make Payment')
+                        ->label('Make Bulk Payment')
                         ->icon('heroicon-m-banknotes')
                         ->color('warning')
                         ->requiresConfirmation()
-                        ->modalWidth('7xl')
-
-                        /* ---------------------------------
-                            FORM
-                        --------------------------------- */
+                        ->modalHeading('Bulk Purchase Invoice Payment')
+                        ->modalDescription('Pay all selected unpaid purchase invoices in one transaction and record a single combined ledger entry.')
+                        ->modalWidth('3xl')
                         ->form(function (?Collection $records) {
-
                             $records ??= collect();
 
-                            $rows = $records
-                                ->filter(
-                                    fn($r) =>
-                                        $r->document_type === 'purchase'
-                                        && in_array($r->status, ['draft', 'pending'])
-                                )
-                                ->map(function ($record) {
+                            $eligible = $records->filter(
+                                fn($r) => $r->document_type === 'purchase'
+                                    && in_array($r->status, ['draft', 'pending', 'partial'])
+                            );
 
-                                    $balance = $record->balance;
+                            $totalPayable = $eligible->sum(function ($record) {
+                                $paid = (float) $record->payments()->where('status', 'completed')->sum('amount');
+                                return max(0, (float) $record->total_amount - $paid);
+                            });
 
-                                    return [
-                                        'invoice_id' => $record->id,
-                                        'invoice_no' => $record->number,
-                                        'amount' => number_format($balance, 2, '.', ''),
-                                        'payment_date' => now(),
-                                    ];
-                                })
-                                ->values()
-                                ->toArray();
+                            $purchaseNumbers = $eligible->pluck('number')->filter()->implode(', ');
 
                             return [
-                                Repeater::make('payments')
-                                    ->label('Payments')
-                                    ->schema([
+                                Grid::make(2)->schema([
+                                    TextInput::make('selected_count')
+                                        ->label('Selected Unpaid Invoices')
+                                        ->default($eligible->count())
+                                        ->disabled(),
 
-                                        Grid::make(2)->schema([
+                                    TextInput::make('total_amount')
+                                        ->label('Total Amount to Pay')
+                                        ->prefix('₹')
+                                        ->default(number_format($totalPayable, 2, '.', ''))
+                                        ->readOnly()
+                                        ->dehydrated(true)
+                                        ->required(),
+                                ]),
 
+                                Textarea::make('purchase_numbers_preview')
+                                    ->label('Purchase Numbers Included')
+                                    ->default($purchaseNumbers ?: 'No eligible unpaid purchase invoices selected.')
+                                    ->rows(2)
+                                    ->disabled()
+                                    ->columnSpanFull(),
 
-                                            Hidden::make('invoice_id'),
-
-                                            TextInput::make('invoice_no')
-                                                ->label('Invoice')
-                                                ->disabled(),
-
-                                            TextInput::make('amount')
-                                                ->label('Amount to Pay')
-                                                ->numeric()
-                                                ->readOnly()
-                                                ->dehydrated(true)
-                                                ->required(),
-
-                                            Select::make('account_id')
-                                                ->label('Pay From Current Bank')
-                                                ->options(
-                                                    Account::query()
-                                                        ->where('account_type', 'current_bank')
-                                                        ->where('is_active', true)
-                                                        ->pluck('account_name', 'id')
-                                                )
-                                                ->searchable()
-                                                ->preload()
-                                                ->required(),
-
-                                            DatePicker::make('payment_date')
-                                                ->default(now())
-                                                ->required(),
-
-                                            Select::make('method')
-                                                ->required()
-                                                ->options([
-                                                    'cash' => 'Cash',
-                                                    'bank' => 'Bank Transfer',
-                                                    'current_bank' => 'Current Bank',
-                                                    'imps' => 'IMPS',
-                                                    'neft' => 'NEFT',
-                                                    'upi' => 'UPI',
-                                                    'cheque' => 'Cheque',
-                                                    'card' => 'Card',
+                                Grid::make(2)->schema([
+                                    Select::make('account_id')
+                                        ->label('Pay From Current Bank')
+                                        ->options(
+                                            Account::query()
+                                                ->where('account_type', 'current_bank')
+                                                ->where('is_active', true)
+                                                ->get()
+                                                ->mapWithKeys(fn($acc) => [
+                                                    $acc->id => "{$acc->account_name} (₹" . number_format((float) $acc->current_balance, 2) . ")"
                                                 ])
-                                                ->default('imps')
-                                                ->required(),
+                                        )
+                                        ->searchable()
+                                        ->preload()
+                                        ->required(),
 
-                                            TextInput::make('reference_no')
-                                                ->label('Reference No.')->columnSpanFull(),
-                                        ]),
+                                    DatePicker::make('payment_date')
+                                        ->label('Payment Date')
+                                        ->default(now())
+                                        ->required(),
+                                ]),
 
-                                    ])
-                                    ->default($rows)
-                                    ->reorderable(false)
-                                    ->addable(false)
-                                    ->deletable(false)
-                                    ->disabled(fn() => empty($rows)),
+                                Grid::make(2)->schema([
+                                    Select::make('method')
+                                        ->label('Payment Mode')
+                                        ->options([
+                                            'cash' => 'Cash',
+                                            'bank' => 'Bank Transfer',
+                                            'current_bank' => 'Current Bank',
+                                            'imps' => 'IMPS',
+                                            'neft' => 'NEFT',
+                                            'rtgs' => 'RTGS',
+                                            'upi' => 'UPI',
+                                            'cheque' => 'Cheque',
+                                            'card' => 'Card',
+                                        ])
+                                        ->default('imps')
+                                        ->required(),
+
+                                    TextInput::make('reference_no')
+                                        ->label('Reference / UTR No.')
+                                        ->placeholder('UTR / Cheque / Transaction ID'),
+                                ]),
+
+                                TextInput::make('notes')
+                                    ->label('Additional Remarks (Optional)')
+                                    ->placeholder('Optional note appended to narration')
+                                    ->columnSpanFull(),
                             ];
                         })
-
-                        /* ---------------------------------
-                            ACTION
-                        --------------------------------- */
                         ->action(function (?Collection $records, array $data, BulkAction $action) {
+                            $records ??= collect();
 
-                            if (empty($data['payments'])) {
-                                return;
+                            $eligible = $records->filter(
+                                fn($r) => $r->document_type === 'purchase'
+                                    && in_array($r->status, ['draft', 'pending', 'partial'])
+                            );
+
+                            if ($eligible->isEmpty()) {
+                                Notification::make()
+                                    ->warning()
+                                    ->title('No Eligible Invoices')
+                                    ->body('Please select at least one unpaid (draft, pending, or partial) purchase invoice.')
+                                    ->send();
+
+                                $action->halt();
                             }
 
-                            $error = DB::transaction(function () use ($data) {
-
-                                // Get all selected account IDs.
-                                $accountIds = collect($data['payments'])
-                                    ->pluck('account_id')
-                                    ->filter()
-                                    ->unique()
-                                    ->values();
-
-                                // Lock accounts to prevent concurrent balance changes.
-                                $accounts = Account::query()
+                            $error = DB::transaction(function () use ($eligible, $data) {
+                                $account = Account::query()
                                     ->where('account_type', 'current_bank')
                                     ->where('is_active', true)
-                                    ->whereIn('id', $accountIds)
                                     ->lockForUpdate()
-                                    ->get()
-                                    ->keyBy('id');
+                                    ->find($data['account_id']);
 
-                                // Validate accounts and total payment amounts first.
-                                $requiredAmounts = [];
-
-                                foreach ($data['payments'] as $row) {
-
-                                    $accountId = $row['account_id'] ?? null;
-
-                                    if (!$accountId || !$accounts->has($accountId)) {
-                                        return 'Please select a valid current bank account for every invoice.';
-                                    }
-
-                                    $requiredAmounts[$accountId] =
-                                        ($requiredAmounts[$accountId] ?? 0) + (float) $row['amount'];
+                                if (!$account) {
+                                    return 'Please select a valid active current bank account.';
                                 }
 
-                                foreach ($requiredAmounts as $accountId => $requiredAmount) {
+                                $invoicePayments = [];
+                                $grandTotal = 0.0;
 
-                                    $account = $accounts->get($accountId);
-                                    $balance = (float) $account->current_balance;
+                                foreach ($eligible as $invoice) {
+                                    $paid = (float) $invoice->payments()->where('status', 'completed')->sum('amount');
+                                    $due = round((float) $invoice->total_amount - $paid, 2);
 
-                                    if ($requiredAmount > $balance) {
-                                        return 'Insufficient balance in ' . $account->account_name .
-                                            '. Available: ₹' . number_format($balance, 2) .
-                                            ', Required: ₹' . number_format($requiredAmount, 2);
-                                    }
-                                }
-
-                                // All accounts have sufficient balance. Now create payments.
-                                foreach ($data['payments'] as $row) {
-
-                                    $invoice = Invoice::find($row['invoice_id']);
-
-                                    if (
-                                        !$invoice ||
-                                        $invoice->document_type !== 'purchase' ||
-                                        $invoice->status === 'paid'
-                                    ) {
+                                    if ($due <= 0) {
                                         continue;
                                     }
 
-                                    Payment::create([
+                                    $invoicePayments[] = [
+                                        'invoice' => $invoice,
+                                        'due' => $due,
+                                    ];
+                                    $grandTotal += $due;
+                                }
+
+                                $grandTotal = round($grandTotal, 2);
+
+                                if ($grandTotal <= 0) {
+                                    return 'All selected invoices are already paid.';
+                                }
+
+                                $availableBalance = (float) $account->current_balance;
+                                if ($grandTotal > $availableBalance) {
+                                    return 'Insufficient balance in ' . $account->account_name .
+                                        '. Available: ₹' . number_format($availableBalance, 2) .
+                                        ', Required: ₹' . number_format($grandTotal, 2);
+                                }
+
+                                $purchaseNumbers = [];
+
+                                foreach ($invoicePayments as $item) {
+                                    /** @var Invoice $invoice */
+                                    $invoice = $item['invoice'];
+                                    $due = $item['due'];
+
+                                    $purchaseNumbers[] = $invoice->number;
+
+                                    $payment = new Payment([
                                         'invoice_id' => $invoice->id,
                                         'payable_id' => $invoice->id,
                                         'payable_type' => Invoice::class,
-                                        'account_id' => $row['account_id'],
+                                        'account_id' => $account->id,
                                         'type' => 'outgoing',
-                                        'amount' => $row['amount'],
-                                        'payment_date' => $row['payment_date'],
-                                        'method' => $row['method'],
-                                        'reference_no' => $row['reference_no'] ?? null,
+                                        'amount' => $due,
+                                        'payment_date' => $data['payment_date'],
+                                        'method' => $data['method'],
+                                        'reference_no' => $data['reference_no'] ?? null,
+                                        'notes' => $data['notes'] ?? null,
                                         'status' => 'completed',
                                         'received_by' => auth()->id(),
                                         'created_by' => auth()->id(),
                                     ]);
+
+                                    // Skip individual ledger rows; one consolidated entry is created below
+                                    $payment->skipLedger = true;
+                                    $payment->save();
                                 }
+
+                                // Build consolidated narration with all Purchase Numbers
+                                $numbersList = implode(', ', array_filter($purchaseNumbers));
+                                $extraNote = filled($data['notes'] ?? null) ? " — {$data['notes']}" : '';
+                                $narration = "Bulk Purchase Payment for {$numbersList}{$extraNote}";
+
+                                // Create ONE consolidated Ledger entry for the entire bulk payment
+                                \App\Models\Ledger::create([
+                                    'account_id' => $account->id,
+                                    'store_id' => $account->store_id,
+                                    'date' => $data['payment_date'],
+                                    'transaction_type' => 'credit', // Money OUT
+                                    'payment_mode' => $data['method'],
+                                    'amount' => $grandTotal,
+                                    'reference' => $data['reference_no'] ?? null,
+                                    'narration' => $narration,
+                                    'is_reconciled' => false, // Pending verification (or set true if immediate)
+                                ]);
 
                                 return null;
                             });
@@ -1236,6 +1456,12 @@ class PurchaseResource extends BaseResource
 
                                 $action->halt();
                             }
+
+                            Notification::make()
+                                ->success()
+                                ->title('Bulk Payment Completed')
+                                ->body('All selected purchase invoices have been paid and recorded in a single ledger entry.')
+                                ->send();
                         }),
 
                     Tables\Actions\DeleteBulkAction::make(),

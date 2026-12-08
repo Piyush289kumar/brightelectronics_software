@@ -11,6 +11,8 @@ class Payment extends Model
 {
     use HasFactory, SoftDeletes, HasRoles;
 
+    public bool $skipLedger = false;
+
     protected $fillable = [
         'payable_id',
         'payable_type',
@@ -76,12 +78,73 @@ class Payment extends Model
         return $this->belongsTo(User::class, 'updated_by');
     }
 
+    // protected static function booted()
+    // {
+    //     static::saved(function ($payment) {
+    //         $invoice = $payment->payable;
+    //         if (!$invoice)
+    //             return;
+
+    //         $totalPaid = $invoice->payments()->where('status', 'completed')->sum('amount');
+
+    //         if ($invoice->document_type === 'purchase') {
+    //             if ($totalPaid >= $invoice->total_amount) {
+    //                 $invoice->update(['status' => 'paid']);
+    //             } elseif ($totalPaid > 0) {
+    //                 $invoice->update(['status' => 'partial']);
+    //             } else {
+    //                 $invoice->update(['status' => 'pending']);
+    //             }
+    //         } else {
+    //             $received = $invoice->amount_received;
+    //             if ($received >= $invoice->total_amount) {
+    //                 $invoice->update(['status' => 'paid']);
+    //             } elseif ($received > 0) {
+    //                 $invoice->update(['status' => 'partial']);
+    //             } else {
+    //                 $invoice->update(['status' => 'pending']);
+    //             }
+    //         }
+    //     });
+
+    //     static::created(function ($payment) {
+
+    //         // Only create ledger for completed payments with an account.
+    //         if (
+    //             !$payment->account_id ||
+    //             $payment->status !== 'completed'
+    //         ) {
+    //             return;
+    //         }
+
+    //         $account = Account::find($payment->account_id);
+
+    //         if (!$account) {
+    //             return;
+    //         }
+
+    //         Ledger::create([
+    //             'account_id' => $account->id,
+    //             'store_id' => $account->store_id,
+    //             'date' => $payment->payment_date,
+    //             'transaction_type' => $payment->type === 'outgoing'
+    //                 ? 'credit'
+    //                 : 'debit',
+    //             'payment_mode' => $payment->method,
+    //             'amount' => $payment->amount,
+    //             'reference' => $payment->reference_no,
+    //             'narration' => 'Payment for Invoice #' . $payment->invoice_id,
+    //         ]);
+    //     });
+    // }
+
     protected static function booted()
     {
         static::saved(function ($payment) {
             $invoice = $payment->payable;
-            if (!$invoice)
+            if (!$invoice) {
                 return;
+            }
 
             $totalPaid = $invoice->payments()->where('status', 'completed')->sum('amount');
 
@@ -106,6 +169,9 @@ class Payment extends Model
         });
 
         static::created(function ($payment) {
+            if ($payment->skipLedger) {
+                return;
+            }
 
             // Only create ledger for completed payments with an account.
             if (
@@ -121,6 +187,8 @@ class Payment extends Model
                 return;
             }
 
+            $purchaseNo = $payment->invoice?->number ?? $payment->invoice_id;
+
             Ledger::create([
                 'account_id' => $account->id,
                 'store_id' => $account->store_id,
@@ -131,7 +199,7 @@ class Payment extends Model
                 'payment_mode' => $payment->method,
                 'amount' => $payment->amount,
                 'reference' => $payment->reference_no,
-                'narration' => 'Payment for Invoice #' . $payment->invoice_id,
+                'narration' => 'Purchase Payment for ' . $purchaseNo,
             ]);
         });
     }
