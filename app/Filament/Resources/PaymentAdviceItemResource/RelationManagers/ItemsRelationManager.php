@@ -23,7 +23,7 @@ class ItemsRelationManager extends RelationManager
 
             // ✅ Auto-filled PO Date
             Forms\Components\DatePicker::make('po_date')
-                ->label('PO Date')
+                ->label('Purchase Date')
                 ->readOnly()
                 ->required(),
 
@@ -73,8 +73,8 @@ class ItemsRelationManager extends RelationManager
         return $table
             ->recordTitleAttribute('po_number')
             ->columns([
-                Tables\Columns\TextColumn::make('po_date')->label('PON Date'),
-                Tables\Columns\TextColumn::make('purchaseOrder.number')->label('PON'),
+                Tables\Columns\TextColumn::make('po_date')->label('Purchase Date'),
+                Tables\Columns\TextColumn::make('purchaseOrder.number')->label('Purchase Invoice'),
                 Tables\Columns\TextColumn::make('invoice_no')->label('Invoice No.'),
                 Tables\Columns\TextColumn::make('amount')->label('Invoice Amount'),
                 Tables\Columns\TextColumn::make('payment_doc_no')->label('Payment Doc No.'),
