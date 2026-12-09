@@ -1038,14 +1038,147 @@ class PurchaseResource extends BaseResource
                         ->tooltip('Print'),
 
 
+                    // Tables\Actions\Action::make('makePayment')
+                    //     ->label('Make Payment') // icon only
+                    //     ->icon('heroicon-m-banknotes')
+                    //     ->tooltip('Make Payment')
+                    //     ->color('warning') // different color for outgoing
+                    //     ->tooltip('Make Payment') // hover label
+                    //     ->form([
+                    //         // Show Total, Paid, Balance as readonly info
+                    //         Grid::make(3)->schema([
+                    //             TextInput::make('total_amount')
+                    //                 ->label('Total Amount')
+                    //                 ->disabled()
+                    //                 ->default(fn($record) => $record->total_amount),
+                    //             TextInput::make('amount_paid')
+                    //                 ->label('Amount Paid')
+                    //                 ->disabled()
+                    //                 ->default(fn($record) => $record->payments()->where('status', 'completed')->sum('amount')),
+                    //             TextInput::make('balance')
+                    //                 ->label('Balance Due')
+                    //                 ->disabled()
+                    //                 ->default(fn($record) => number_format($record->total_amount - $record->payments()->where('status', 'completed')->sum('amount'), 2)),
+                    //         ]),
+                    //         Grid::make(2)->schema([
+                    //             // Amount to pay (default = remaining balance)
+                    //             TextInput::make('amount')
+                    //                 ->label('Amount to Pay')
+                    //                 ->numeric()
+                    //                 ->readOnly()
+                    //                 ->dehydrated(true)
+                    //                 ->required()
+                    //                 ->default(fn($record) => number_format($record->total_amount - $record->payments()->where('status', 'completed')->sum('amount'), 2, '.', ''))
+                    //                 ->maxValue(fn($record) => number_format($record->total_amount - $record->payments()->where('status', 'completed')->sum('amount'), 2, '.', '')),
+
+                    //             Select::make('account_id')
+                    //                 ->label('Pay From Current Bank')
+                    //                 ->options(
+                    //                     Account::query()
+                    //                         ->where('account_type', 'current_bank')
+                    //                         ->where('is_active', true)
+                    //                         ->pluck('account_name', 'id')
+                    //                 )
+                    //                 ->searchable()
+                    //                 ->preload()
+                    //                 ->required(),
+                    //         ]),
+                    //         Grid::make(4)->schema([
+                    //             DatePicker::make('payment_date')
+                    //                 ->default(now())
+                    //                 ->required(),
+                    //             Select::make('method')
+                    //                 ->options([
+                    //                     'cash' => 'Cash',
+                    //                     'bank' => 'Bank Transfer',
+                    //                     'current_bank' => 'Current Bank',
+                    //                     'imps' => 'IMPS',
+                    //                     'neft' => 'NEFT',
+                    //                     'upi' => 'UPI',
+                    //                     'cheque' => 'Cheque',
+                    //                     'card' => 'Card',
+                    //                 ])
+                    //                 ->default('imps')
+                    //                 ->required(),
+                    //             TextInput::make('reference_no')->label('Reference No.'),
+                    //             TextInput::make('notes')->label('Notes'),
+                    //         ]),
+                    //     ])
+                    //     ->action(function ($record, array $data, Action $action) {
+
+                    //         $error = DB::transaction(function () use ($record, $data) {
+
+                    //             $account = Account::query()
+                    //                 ->where('account_type', 'current_bank')
+                    //                 ->where('is_active', true)
+                    //                 ->lockForUpdate()
+                    //                 ->find($data['account_id']);
+
+                    //             if (!$account) {
+                    //                 return 'Please select a valid current bank account.';
+                    //             }
+
+                    //             $amount = (float) $data['amount'];
+                    //             $balance = (float) $account->current_balance;
+
+                    //             if ($amount > $balance) {
+                    //                 return 'Insufficient balance! Available balance: ₹' . number_format($balance, 2);
+                    //             }
+
+                    //             Payment::create([
+                    //                 'invoice_id' => $record->id,
+                    //                 'payable_id' => $record->id,
+                    //                 'payable_type' => Invoice::class,
+                    //                 'account_id' => $data['account_id'],
+                    //                 'type' => 'outgoing', // for purchases
+                    //                 'amount' => $data['amount'],
+                    //                 'payment_date' => $data['payment_date'],
+                    //                 'method' => $data['method'],
+                    //                 'reference_no' => $data['reference_no'] ?? null,
+                    //                 'notes' => $data['notes'] ?? null,
+                    //                 'status' => 'completed',
+                    //                 'received_by' => auth()->id(),
+                    //                 'created_by' => auth()->id(),
+                    //             ]);
+                    //             return null;
+                    //         });
+
+                    //         if ($error) {
+                    //             Notification::make()
+                    //                 ->danger()
+                    //                 ->title('Payment Failed')
+                    //                 ->body($error)
+                    //                 ->persistent()
+                    //                 ->send();
+
+                    //             $action->halt();
+                    //         }
+                    //     })
+                    //     //->visible(fn($record) => $record->status !== 'paid' && $record->document_type === 'purchase')
+                    //     ->visible(function ($record) {
+
+                    //         // Only for Purchase Invoice
+                    //         if (
+                    //             $record->status === 'paid' ||
+                    //             $record->document_type !== 'purchase'
+                    //         ) {
+                    //             return false;
+                    //         }
+
+                    //         // Check whether Stock In was created
+                    //         // from THIS Purchase Invoice
+                    //         return StoreInventoryIn::query()
+                    //             ->where('purchase_order_id', $record->id)
+                    //             ->exists();
+                    //     }),
+
+
                     Tables\Actions\Action::make('makePayment')
-                        ->label('Make Payment') // icon only
+                        ->label('Make Payment')
                         ->icon('heroicon-m-banknotes')
                         ->tooltip('Make Payment')
-                        ->color('warning') // different color for outgoing
-                        ->tooltip('Make Payment') // hover label
+                        ->color('warning')
                         ->form([
-                            // Show Total, Paid, Balance as readonly info
                             Grid::make(3)->schema([
                                 TextInput::make('total_amount')
                                     ->label('Total Amount')
@@ -1061,13 +1194,13 @@ class PurchaseResource extends BaseResource
                                     ->default(fn($record) => number_format($record->total_amount - $record->payments()->where('status', 'completed')->sum('amount'), 2)),
                             ]),
                             Grid::make(2)->schema([
-                                // Amount to pay (default = remaining balance)
                                 TextInput::make('amount')
                                     ->label('Amount to Pay')
                                     ->numeric()
                                     ->readOnly()
                                     ->dehydrated(true)
                                     ->required()
+                                    ->minValue(0.01)
                                     ->default(fn($record) => number_format($record->total_amount - $record->payments()->where('status', 'completed')->sum('amount'), 2, '.', ''))
                                     ->maxValue(fn($record) => number_format($record->total_amount - $record->payments()->where('status', 'completed')->sum('amount'), 2, '.', '')),
 
@@ -1105,8 +1238,26 @@ class PurchaseResource extends BaseResource
                             ]),
                         ])
                         ->action(function ($record, array $data, Action $action) {
+                            $amount = round((float) ($data['amount'] ?? 0), 2);
 
-                            $error = DB::transaction(function () use ($record, $data) {
+                            if ($amount <= 0) {
+                                Notification::make()
+                                    ->danger()
+                                    ->title('Invalid Payment Amount')
+                                    ->body('Payment amount must be greater than ₹0.00.')
+                                    ->persistent()
+                                    ->send();
+
+                                $action->halt();
+                            }
+
+                            $error = DB::transaction(function () use ($record, $data, $amount) {
+                                $paid = (float) $record->payments()->where('status', 'completed')->sum('amount');
+                                $remaining = round((float) $record->total_amount - $paid, 2);
+
+                                if ($remaining <= 0) {
+                                    return 'This purchase invoice has no remaining balance to pay.';
+                                }
 
                                 $account = Account::query()
                                     ->where('account_type', 'current_bank')
@@ -1118,7 +1269,6 @@ class PurchaseResource extends BaseResource
                                     return 'Please select a valid current bank account.';
                                 }
 
-                                $amount = (float) $data['amount'];
                                 $balance = (float) $account->current_balance;
 
                                 if ($amount > $balance) {
@@ -1130,8 +1280,8 @@ class PurchaseResource extends BaseResource
                                     'payable_id' => $record->id,
                                     'payable_type' => Invoice::class,
                                     'account_id' => $data['account_id'],
-                                    'type' => 'outgoing', // for purchases
-                                    'amount' => $data['amount'],
+                                    'type' => 'outgoing',
+                                    'amount' => $amount,
                                     'payment_date' => $data['payment_date'],
                                     'method' => $data['method'],
                                     'reference_no' => $data['reference_no'] ?? null,
@@ -1140,6 +1290,7 @@ class PurchaseResource extends BaseResource
                                     'received_by' => auth()->id(),
                                     'created_by' => auth()->id(),
                                 ]);
+
                                 return null;
                             });
 
@@ -1154,10 +1305,7 @@ class PurchaseResource extends BaseResource
                                 $action->halt();
                             }
                         })
-                        //->visible(fn($record) => $record->status !== 'paid' && $record->document_type === 'purchase')
                         ->visible(function ($record) {
-
-                            // Only for Purchase Invoice
                             if (
                                 $record->status === 'paid' ||
                                 $record->document_type !== 'purchase'
@@ -1165,13 +1313,10 @@ class PurchaseResource extends BaseResource
                                 return false;
                             }
 
-                            // Check whether Stock In was created
-                            // from THIS Purchase Invoice
                             return StoreInventoryIn::query()
                                 ->where('purchase_order_id', $record->id)
                                 ->exists();
                         }),
-
 
                     Tables\Actions\EditAction::make(),
                     Tables\Actions\DeleteAction::make(),
