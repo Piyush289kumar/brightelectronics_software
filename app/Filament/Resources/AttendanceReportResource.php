@@ -7,6 +7,7 @@ use App\Filament\Resources\AttendanceReportResource\RelationManagers;
 use App\Filament\Resources\Concerns\HasRoleBasedDataScope;
 use App\Models\AttendanceReport;
 use App\Models\Store;
+use App\Models\User;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -46,23 +47,75 @@ class AttendanceReportResource extends BaseResource
                     ->schema([
 
                         Forms\Components\Select::make('store_id')
-                            ->relationship('store', 'name')
+                            ->label('Branch')
+                            ->relationship(
+                                name: 'store',
+                                titleAttribute: 'name',
+                                modifyQueryUsing: function (Builder $query) {
+                                    $user = Auth::user();
+
+                                    if (!$user) {
+                                        return $query->whereRaw('1 = 0');
+                                    }
+
+                                    if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                        return $query->orderBy('name');
+                                    }
+
+                                    $storeIds = is_array($user->multi_store_id)
+                                        ? $user->multi_store_id
+                                        : json_decode((string) $user->multi_store_id, true);
+
+                                    return $query
+                                        ->whereIn('id', is_array($storeIds) ? $storeIds : [])
+                                        ->orderBy('name');
+                                }
+                            )
                             ->getOptionLabelFromRecordUsing(
                                 fn(Store $record) => "{$record->name} ({$record->code})"
                             )
-                            ->label('Branch')
-                            ->searchable()
+                            ->default(function () {
+                                $multiStore = Auth::user()?->multi_store_id;
+                                $storeIds = is_array($multiStore)
+                                    ? $multiStore
+                                    : json_decode((string) $multiStore, true);
+
+                                return collect($storeIds)->first();
+                            })
+                            ->searchable(['name', 'code'])
                             ->preload()
+                            ->live()
+                            ->afterStateUpdated(fn(callable $set) => $set('user_id', null))
                             ->required(),
 
                         Forms\Components\Select::make('user_id')
-                            ->relationship('user', 'name')
-                            ->getOptionLabelFromRecordUsing(
-                                fn(\App\Models\User $record) => "{$record->name} ({$record->user_code})"
-                            )
                             ->label('Employee')
+                            ->options(function (callable $get) {
+                                $storeId = $get('store_id');
+
+                                if (!$storeId) {
+                                    return [];
+                                }
+
+                                return User::query()
+                                    ->where(function (Builder $query) use ($storeId) {
+                                        $query->whereJsonContains('multi_store_id', (int) $storeId)
+                                            ->orWhereJsonContains('multi_store_id', (string) $storeId);
+                                    })
+                                    ->orderBy('name')
+                                    ->get()
+                                    ->mapWithKeys(fn(User $record) => [
+                                        $record->id => "{$record->name} ({$record->user_code})",
+                                    ])
+                                    ->toArray();
+                            })
+                            ->getOptionLabelUsing(function ($value): ?string {
+                                $user = User::find($value);
+
+                                return $user ? "{$user->name} ({$user->user_code})" : null;
+                            })
                             ->searchable()
-                            ->preload()
+                            ->live()
                             ->required(),
 
                         Forms\Components\DatePicker::make('from_date')
@@ -186,11 +239,11 @@ class AttendanceReportResource extends BaseResource
             ->columns([
 
                 Tables\Columns\TextColumn::make('store.name')
-                    ->label('Branch')->formatStateUsing(fn ($state, $record) => $record->store ? "{$record->store->name} ({$record->store->code})" : '-')->searchable(['store.name', 'store.code'])->sortable()->toggleable(),
+                    ->label('Branch')->formatStateUsing(fn($state, $record) => $record->store ? "{$record->store->name} ({$record->store->code})" : '-')->searchable(['store.name', 'store.code'])->sortable()->toggleable(),
 
                 Tables\Columns\TextColumn::make('user.name')
                     ->label('Employee')
-                    ->formatStateUsing(fn ($state, $record) => $record->user ? "{$record->user->name} ({$record->user->user_code})" : '-')->searchable(['user.name', 'user.user_code'])->sortable()->toggleable(),
+                    ->formatStateUsing(fn($state, $record) => $record->user ? "{$record->user->name} ({$record->user->user_code})" : '-')->searchable(['user.name', 'user.user_code'])->sortable()->toggleable(),
 
                 Tables\Columns\TextColumn::make('month')
                     ->label('Month')
@@ -297,12 +350,12 @@ class AttendanceReportResource extends BaseResource
                             ->when(
                                 $data['month'] ?? null,
                                 fn(Builder $query, $month) =>
-                                $query->where('month', $month)
+                                    $query->where('month', $month)
                             )
                             ->when(
                                 $data['year'] ?? null,
                                 fn(Builder $query, $year) =>
-                                $query->where('year', $year)
+                                    $query->where('year', $year)
                             );
                     }),
 

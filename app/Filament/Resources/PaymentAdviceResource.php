@@ -298,7 +298,7 @@ class PaymentAdviceResource extends BaseResource
                     ->placeholder('-')
                     ->wrap()
                     ->toggleable(),
-                    
+
                 Tables\Columns\TextColumn::make('items_sum_amount')->label('Total Payment Amount')->sum('items', 'amount')->money('INR')->sortable(),
             ])
             ->defaultSort('created_at', 'desc')
