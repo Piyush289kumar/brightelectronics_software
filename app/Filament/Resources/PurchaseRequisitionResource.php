@@ -80,49 +80,59 @@ class PurchaseRequisitionResource extends Resource
                     //     ->dehydrated(true),
 
                     Forms\Components\Select::make('store_id')
+                        ->label('Branch')
                         ->relationship(
                             name: 'store',
                             titleAttribute: 'code',
                             modifyQueryUsing: function (Builder $query) {
                                 $user = Auth::user();
-                                if (! $user) {
+                                if (!$user) {
                                     return $query->whereRaw('1 = 0');
                                 }
                                 if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
-                                    return $query;
+                                    return $query->orderBy('name');
                                 }
                                 $storeIds = $user->multi_store_id ?? [];
 
-                                return $query->whereIn('id', is_array($storeIds) ? $storeIds : []);
+                                return $query
+                                    ->whereIn('id', is_array($storeIds) ? $storeIds : [])
+                                    ->orderBy('name');
                             }
                         )
-                        ->preload()
-                        ->required()
-                        ->label('Branch')
+                        ->getOptionLabelFromRecordUsing(
+                            fn(Store $record) => "{$record->name} ({$record->code})"
+                        )
                         ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->first())
+                        ->searchable(['name', 'code'])
+                        ->preload()
                         ->live()
-                        ->afterStateUpdated(fn(callable $set) => $set('assigned_engineers', []))
+                        ->afterStateUpdated(fn(callable $set) => $set('job_card_id', null))
                         ->dehydrated(true)
-                        ->options(
-                            fn() => Store::query()
-                                ->get()
-                                ->mapWithKeys(fn($store) => [
-                                    $store->id => "{$store->name} ({$store->code})",
-                                ])
-                                ->toArray()
-                        ),
+                        ->required(),
 
                     Select::make('job_card_id')
                         ->label('Link Job Card')
-                        ->relationship(
-                            name: 'jobCard',
-                            titleAttribute: 'job_id',
-                            modifyQueryUsing: fn(Builder $query) => $query
+                        ->options(function (Get $get) {
+                            $storeId = $get('store_id');
+
+                            if (!$storeId) {
+                                return [];
+                            }
+
+                            return \App\Models\JobCard::query()
                                 ->where('status', 'Pending')
+                                ->whereHas('complain', function (Builder $query) use ($storeId) {
+                                    $query->where('store_id', $storeId);
+                                })
                                 ->orderByDesc('id')
-                        )
+                                ->pluck('job_id', 'id')
+                                ->toArray();
+                        })
+                        ->getOptionLabelUsing(function ($value): ?string {
+                            return \App\Models\JobCard::find($value)?->job_id;
+                        })
                         ->searchable()
-                        ->preload()
+                        ->live()
                         ->nullable(),
 
                     TextInput::make('reference')->label('Reference'),
@@ -293,13 +303,13 @@ class PurchaseRequisitionResource extends Resource
                             ->content(function (Get $get, $record) {
                                 $productId = $get('product_id');
 
-                                if (! $productId || ! $record?->store_id) {
+                                if (!$productId || !$record?->store_id) {
                                     return 'Product or branch not found.';
                                 }
 
                                 $product = Product::find($productId);
 
-                                if (! $product) {
+                                if (!$product) {
                                     return 'Product not found.';
                                 }
 
@@ -318,15 +328,15 @@ class PurchaseRequisitionResource extends Resource
 
                                 return new \Illuminate\Support\HtmlString(
                                     '<div class="space-y-2">' .
-                                        $products->map(function ($item) use ($stock) {
-                                            $qty = (int) ($stock[$item->id] ?? 0);
+                                    $products->map(function ($item) use ($stock) {
+                                        $qty = (int) ($stock[$item->id] ?? 0);
 
-                                            return '<div class="flex justify-between border-b py-2">' .
-                                                '<span>' . e($item->name) . ' (' . e($item->barcode) . ')</span>' .
-                                                '<strong>' . $qty . '</strong>' .
-                                                '</div>';
-                                        })->implode('') .
-                                        '</div>'
+                                        return '<div class="flex justify-between border-b py-2">' .
+                                            '<span>' . e($item->name) . ' (' . e($item->barcode) . ')</span>' .
+                                            '<strong>' . $qty . '</strong>' .
+                                            '</div>';
+                                    })->implode('') .
+                                    '</div>'
                                 );
                             })
                             ->visible(fn(Get $get) => $get('../../method') === 'consume')
@@ -346,13 +356,13 @@ class PurchaseRequisitionResource extends Resource
                                         $requestedProductId = $get('../../product_id');
                                         $storeId = $record?->store_id;
 
-                                        if (! $requestedProductId || ! $storeId) {
+                                        if (!$requestedProductId || !$storeId) {
                                             return [];
                                         }
 
                                         $product = Product::find($requestedProductId);
 
-                                        if (! $product) {
+                                        if (!$product) {
                                             return [];
                                         }
 
@@ -417,7 +427,7 @@ class PurchaseRequisitionResource extends Resource
                 Tables\Columns\TextColumn::make('id')->label('ID')->sortable(),
                 Tables\Columns\TextColumn::make('store.name')->label('Branch')->formatStateUsing(fn($state, $record) => $record->store ? "{$record->store->name} ({$record->store->code})" : '-')->searchable(['store.name', 'store.code'])->sortable()->toggleable(),
                 Tables\Columns\TextColumn::make('jobCard.job_id')->label('Job Card')->searchable()->toggleable(),
-                Tables\Columns\TextColumn::make('items.fulfillments.product.name')
+                Tables\Columns\TextColumn::make('items.fulfillments.product.barcode')
                     ->label('Selected Purchase Products')
                     ->listWithLineBreaks()
                     ->toggleable(),
@@ -557,12 +567,12 @@ class PurchaseRequisitionResource extends Resource
                                             ->minValue(0)
                                             ->required(
                                                 fn(Get $get) =>
-                                                $get('../../method') === 'purchase'
+                                                    $get('../../method') === 'purchase'
                                                     && empty($get('allocations'))
                                             )
                                             ->visible(
                                                 fn(Get $get) =>
-                                                $get('../../method') === 'purchase'
+                                                    $get('../../method') === 'purchase'
                                                     && empty($get('allocations'))
                                             )
                                             ->live()
@@ -577,12 +587,12 @@ class PurchaseRequisitionResource extends Resource
                                             ->minValue(0)
                                             ->required(
                                                 fn(Get $get) =>
-                                                $get('../../method') === 'purchase'
+                                                    $get('../../method') === 'purchase'
                                                     && empty($get('allocations'))
                                             )
                                             ->visible(
                                                 fn(Get $get) =>
-                                                $get('../../method') === 'purchase'
+                                                    $get('../../method') === 'purchase'
                                                     && empty($get('allocations'))
                                             )
                                             ->live()
@@ -598,7 +608,7 @@ class PurchaseRequisitionResource extends Resource
                                             ->dehydrated(true)
                                             ->visible(
                                                 fn(Get $get) =>
-                                                $get('../../method') === 'purchase'
+                                                    $get('../../method') === 'purchase'
                                                     && empty($get('allocations'))
                                             ),
 
@@ -619,13 +629,13 @@ class PurchaseRequisitionResource extends Resource
 
                                             $productId = $get('product_id');
 
-                                            if (! $productId) {
+                                            if (!$productId) {
                                                 return 'Product not found.';
                                             }
 
                                             $originalProduct = Product::find($productId);
 
-                                            if (! $originalProduct) {
+                                            if (!$originalProduct) {
                                                 return 'Product not found.';
                                             }
 
@@ -642,18 +652,18 @@ class PurchaseRequisitionResource extends Resource
 
                                             return new \Illuminate\Support\HtmlString(
                                                 '<div class="space-y-2">' .
-                                                    '<div class="font-semibold mb-2">' . e($branchName) . ' Stock</div>' .
-                                                    $products->map(function ($product) use ($stock) {
+                                                '<div class="font-semibold mb-2">' . e($branchName) . ' Stock</div>' .
+                                                $products->map(function ($product) use ($stock) {
 
-                                                        $available = (int) ($stock[$product->id] ?? 0);
+                                                    $available = (int) ($stock[$product->id] ?? 0);
 
-                                                        return '<div class="flex justify-between border-b py-2">' .
-                                                            '<span>' . e($product->name) .
-                                                            ' (' . e($product->barcode) . ')</span>' .
-                                                            '<strong>' . $available . '</strong>' .
-                                                            '</div>';
-                                                    })->implode('') .
-                                                    '</div>'
+                                                    return '<div class="flex justify-between border-b py-2">' .
+                                                        '<span>' . e($product->name) .
+                                                        ' (' . e($product->barcode) . ')</span>' .
+                                                        '<strong>' . $available . '</strong>' .
+                                                        '</div>';
+                                                })->implode('') .
+                                                '</div>'
                                             );
                                         })
                                         ->visible(fn(Get $get) => $get('../../method') === 'purchase')
@@ -673,13 +683,13 @@ class PurchaseRequisitionResource extends Resource
                                                 ->options(function (Get $get) use ($record) {
                                                     $requestedProductId = $get('../../product_id');
 
-                                                    if (! $requestedProductId) {
+                                                    if (!$requestedProductId) {
                                                         return [];
                                                     }
 
                                                     $originalProduct = Product::find($requestedProductId);
 
-                                                    if (! $originalProduct) {
+                                                    if (!$originalProduct) {
                                                         return [];
                                                     }
 
@@ -701,7 +711,7 @@ class PurchaseRequisitionResource extends Resource
 
                                                         return [
                                                             $product->id =>
-                                                            "{$product->name} ({$product->barcode}) | Branch Stock: {$available}",
+                                                                "{$product->name} ({$product->barcode}) | Branch Stock: {$available}",
                                                         ];
                                                     })->toArray();
                                                 })
@@ -785,7 +795,7 @@ class PurchaseRequisitionResource extends Resource
                                     $submittedRows = collect($data['items'] ?? [])->values();
 
                                     $submittedItems = $submittedRows
-                                        ->filter(fn($row) => ! empty($row['id']))
+                                        ->filter(fn($row) => !empty($row['id']))
                                         ->keyBy(fn($row) => (int) $row['id']);
 
                                     if ($submittedItems->count() !== $items->count()) {
@@ -803,7 +813,7 @@ class PurchaseRequisitionResource extends Resource
 
                                             $row = $submittedItems->get($item->id);
 
-                                            if (! $row) {
+                                            if (!$row) {
                                                 throw ValidationException::withMessages([
                                                     'method' => "Missing details for {$item->product?->name}.",
                                                 ]);
@@ -811,7 +821,7 @@ class PurchaseRequisitionResource extends Resource
 
                                             $vendorId = $row['vendor_id'] ?? $data['vendor_id'] ?? null;
 
-                                            if (! $vendorId || ! Vendor::whereKey($vendorId)->exists()) {
+                                            if (!$vendorId || !Vendor::whereKey($vendorId)->exists()) {
                                                 throw ValidationException::withMessages([
                                                     'method' => "Please select a valid vendor for {$item->product?->name}.",
                                                 ]);
@@ -820,7 +830,7 @@ class PurchaseRequisitionResource extends Resource
                                             $requestedQty = (float) $item->quantity;
 
                                             $allocations = collect($row['allocations'] ?? [])
-                                                ->filter(fn($allocation) => ! empty($allocation['product_id']))
+                                                ->filter(fn($allocation) => !empty($allocation['product_id']))
                                                 ->values();
 
                                             $fulfillmentRows = [];
@@ -850,7 +860,7 @@ class PurchaseRequisitionResource extends Resource
                                                     ->where('is_active', true)
                                                     ->find($item->product_id);
 
-                                                if (! $product) {
+                                                if (!$product) {
                                                     throw ValidationException::withMessages([
                                                         'method' => "Original product {$item->product?->name} is inactive or unavailable.",
                                                     ]);
@@ -887,7 +897,7 @@ class PurchaseRequisitionResource extends Resource
                                                     $quantity = (float) ($allocation['quantity'] ?? 0);
                                                     $unitPrice = (float) ($allocation['unit_price'] ?? 0);
 
-                                                    if (! $allowedProductIds->contains($productId)) {
+                                                    if (!$allowedProductIds->contains($productId)) {
                                                         throw ValidationException::withMessages([
                                                             'method' => 'Selected product is not linked to the requested product.',
                                                         ]);
@@ -903,7 +913,7 @@ class PurchaseRequisitionResource extends Resource
                                                         ->where('is_active', true)
                                                         ->find($productId);
 
-                                                    if (! $product) {
+                                                    if (!$product) {
                                                         throw ValidationException::withMessages([
                                                             'method' => 'Selected product is inactive or unavailable.',
                                                         ]);
@@ -983,7 +993,7 @@ class PurchaseRequisitionResource extends Resource
 
                                         $sourceStoreId = $data['destination_store_id'] ?? null;
 
-                                        if (! $sourceStoreId || $sourceStoreId == $requisition->store_id) {
+                                        if (!$sourceStoreId || $sourceStoreId == $requisition->store_id) {
                                             throw ValidationException::withMessages([
                                                 'method' => 'Select a valid source branch.',
                                             ]);
@@ -1150,7 +1160,7 @@ class PurchaseRequisitionResource extends Resource
                                     ->label('Selected Requisitions')
                                     ->content(
                                         $records->count() . ' requisition(s): ' .
-                                            $records->pluck('id')
+                                        $records->pluck('id')
                                             ->map(fn($id) => '#' . $id)
                                             ->implode(', ')
                                     ),
@@ -1221,7 +1231,7 @@ class PurchaseRequisitionResource extends Resource
 
                                                 $originalProduct = Product::find($productId);
 
-                                                if (! $originalProduct) {
+                                                if (!$originalProduct) {
                                                     return 'Original product not found.';
                                                 }
 
@@ -1236,19 +1246,19 @@ class PurchaseRequisitionResource extends Resource
 
                                                 return new \Illuminate\Support\HtmlString(
                                                     '<div class="space-y-2">' .
-                                                        $products->map(function ($product) use ($stock) {
+                                                    $products->map(function ($product) use ($stock) {
 
-                                                            $available = (float) (
-                                                                $stock[$product->id] ?? 0
-                                                            );
+                                                        $available = (float) (
+                                                            $stock[$product->id] ?? 0
+                                                        );
 
-                                                            return '<div class="flex justify-between border-b py-2">' .
-                                                                '<span>' . e($product->name) .
-                                                                ' (' . e($product->barcode) . ')</span>' .
-                                                                '<strong>Stock: ' . $available . '</strong>' .
-                                                                '</div>';
-                                                        })->implode('') .
-                                                        '</div>'
+                                                        return '<div class="flex justify-between border-b py-2">' .
+                                                            '<span>' . e($product->name) .
+                                                            ' (' . e($product->barcode) . ')</span>' .
+                                                            '<strong>Stock: ' . $available . '</strong>' .
+                                                            '</div>';
+                                                    })->implode('') .
+                                                    '</div>'
                                                 );
                                             })
                                             ->columnSpanFull(),
@@ -1271,7 +1281,7 @@ class PurchaseRequisitionResource extends Resource
                                                             $requestedProductId
                                                         );
 
-                                                        if (! $originalProduct) {
+                                                        if (!$originalProduct) {
                                                             return [];
                                                         }
 
@@ -1300,7 +1310,7 @@ class PurchaseRequisitionResource extends Resource
 
                                                                 return [
                                                                     $product->id =>
-                                                                    "{$product->name} ({$product->barcode}) | Stock: {$available}",
+                                                                        "{$product->name} ({$product->barcode}) | Stock: {$available}",
                                                                 ];
                                                             }
                                                         )->toArray();
@@ -1308,11 +1318,7 @@ class PurchaseRequisitionResource extends Resource
                                                     ->live()
                                                     ->distinct()
                                                     ->disableOptionsWhenSelectedInSiblingRepeaterItems()
-                                                    ->afterStateUpdated(function (
-                                                        $state,
-                                                        callable $get,
-                                                        callable $set
-                                                    ) {
+                                                    ->afterStateUpdated(function ($state, callable $get, callable $set) {
 
                                                         $product = Product::find($state);
 
@@ -1334,11 +1340,7 @@ class PurchaseRequisitionResource extends Resource
                                                     ->minValue(0.01)
                                                     ->required()
                                                     ->live()
-                                                    ->afterStateUpdated(function (
-                                                        $state,
-                                                        callable $get,
-                                                        callable $set
-                                                    ) {
+                                                    ->afterStateUpdated(function ($state, callable $get, callable $set) {
 
                                                         $price = (float) (
                                                             $get('unit_price') ?? 0
@@ -1357,11 +1359,7 @@ class PurchaseRequisitionResource extends Resource
                                                     ->required()
                                                     ->default(0)
                                                     ->live()
-                                                    ->afterStateUpdated(function (
-                                                        $state,
-                                                        callable $get,
-                                                        callable $set
-                                                    ) {
+                                                    ->afterStateUpdated(function ($state, callable $get, callable $set) {
 
                                                         $quantity = (float) (
                                                             $get('quantity') ?? 0
@@ -1442,9 +1440,11 @@ class PurchaseRequisitionResource extends Resource
                                         ]);
                                     }
 
-                                    if ($requisitions->contains(
-                                        fn($req) => $req->status !== 'pending'
-                                    )) {
+                                    if (
+                                        $requisitions->contains(
+                                            fn($req) => $req->status !== 'pending'
+                                        )
+                                    ) {
                                         throw ValidationException::withMessages([
                                             'vendor_id' => 'One or more requisitions have already been processed.',
                                         ]);
@@ -1452,7 +1452,7 @@ class PurchaseRequisitionResource extends Resource
 
                                     $vendorId = $data['vendor_id'] ?? null;
 
-                                    if (! $vendorId || ! Vendor::whereKey($vendorId)->exists()) {
+                                    if (!$vendorId || !Vendor::whereKey($vendorId)->exists()) {
                                         throw ValidationException::withMessages([
                                             'vendor_id' => 'Please select a valid vendor.',
                                         ]);
@@ -1460,7 +1460,7 @@ class PurchaseRequisitionResource extends Resource
 
                                     // Match submitted data using the actual requisition item ID.
                                     $submittedItems = collect($data['items'] ?? [])
-                                        ->filter(fn($row) => ! empty($row['id']))
+                                        ->filter(fn($row) => !empty($row['id']))
                                         ->keyBy(fn($row) => (int) $row['id']);
 
                                     $allItems = $requisitions->flatMap(
@@ -1482,7 +1482,7 @@ class PurchaseRequisitionResource extends Resource
 
                                             $row = $submittedItems->get((int) $item->id);
 
-                                            if (! $row) {
+                                            if (!$row) {
                                                 throw ValidationException::withMessages([
                                                     'items' => "Missing details for {$item->product?->name}.",
                                                 ]);
@@ -1493,7 +1493,7 @@ class PurchaseRequisitionResource extends Resource
                                             $allocations = collect($row['allocations'] ?? [])
                                                 ->filter(
                                                     fn($allocation) =>
-                                                    ! empty($allocation['product_id'])
+                                                        !empty($allocation['product_id'])
                                                 )
                                                 ->values();
 
@@ -1503,10 +1503,10 @@ class PurchaseRequisitionResource extends Resource
                                             $totalAmount = 0;
 
                                             /*
-                                            * CASE 1:
-                                            * No allocations selected.
-                                            * Purchase the originally requested product.
-                                            */
+                                             * CASE 1:
+                                             * No allocations selected.
+                                             * Purchase the originally requested product.
+                                             */
                                             if ($allocations->isEmpty()) {
 
                                                 $approvedQty = (float) (
@@ -1533,7 +1533,7 @@ class PurchaseRequisitionResource extends Resource
                                                     ->where('is_active', true)
                                                     ->find($item->product_id);
 
-                                                if (! $product) {
+                                                if (!$product) {
                                                     throw ValidationException::withMessages([
                                                         'items' => "Original product {$item->product?->name} is inactive or unavailable.",
                                                     ]);
@@ -1557,11 +1557,11 @@ class PurchaseRequisitionResource extends Resource
                                             } else {
 
                                                 /*
-                                                * CASE 2:
-                                                * Original + linked product allocations.
-                                                */
+                                                 * CASE 2:
+                                                 * Original + linked product allocations.
+                                                 */
 
-                                                if (! $item->product) {
+                                                if (!$item->product) {
                                                     throw ValidationException::withMessages([
                                                         'items' => 'Original requested product was not found.',
                                                     ]);
@@ -1588,7 +1588,7 @@ class PurchaseRequisitionResource extends Resource
                                                         $allocation['unit_price'] ?? 0
                                                     );
 
-                                                    if (! $allowedProductIds->contains($productId)) {
+                                                    if (!$allowedProductIds->contains($productId)) {
                                                         throw ValidationException::withMessages([
                                                             'items' => "Selected product is not linked to {$item->product?->name}.",
                                                         ]);
@@ -1604,7 +1604,7 @@ class PurchaseRequisitionResource extends Resource
                                                         ->where('is_active', true)
                                                         ->find($productId);
 
-                                                    if (! $product) {
+                                                    if (!$product) {
                                                         throw ValidationException::withMessages([
                                                             'items' => 'Selected original or linked product is inactive or unavailable.',
                                                         ]);
