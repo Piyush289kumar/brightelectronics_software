@@ -267,6 +267,38 @@ class PaymentAdviceResource extends BaseResource
                     ->placeholder('-')
                     ->wrap()
                     ->toggleable(),
+
+                Tables\Columns\TextColumn::make('payment_doc_no')
+                    ->label('Payment Doc No.')
+                    ->state(function (PaymentAdvice $record): string {
+                        $itemDocs = $record->items()
+                            ->whereNotNull('payment_doc_no')
+                            ->where('payment_doc_no', '!=', '')
+                            ->distinct()
+                            ->orderBy('payment_doc_no')
+                            ->pluck('payment_doc_no')
+                            ->toArray();
+
+                        if (!empty($itemDocs)) {
+                            return implode(', ', $itemDocs);
+                        }
+
+                        return $record->payment_doc_no ?: '-';
+                    })
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $search = trim($search);
+
+                        return $query->where(function (Builder $q) use ($search) {
+                            $q->where('payment_doc_no', 'like', "%{$search}%")
+                                ->orWhereHas('items', function (Builder $items) use ($search) {
+                                    $items->where('payment_doc_no', 'like', "%{$search}%");
+                                });
+                        });
+                    })
+                    ->placeholder('-')
+                    ->wrap()
+                    ->toggleable(),
+                    
                 Tables\Columns\TextColumn::make('items_sum_amount')->label('Total Payment Amount')->sum('items', 'amount')->money('INR')->sortable(),
             ])
             ->defaultSort('created_at', 'desc')
