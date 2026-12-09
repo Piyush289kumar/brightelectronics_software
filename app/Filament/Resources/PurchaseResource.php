@@ -73,6 +73,46 @@ class PurchaseResource extends BaseResource
                 Grid::make(12)
                     ->schema([
 
+                        Select::make('store_id')
+                            ->label('Branch')
+                            ->relationship(
+                                name: 'store',
+                                titleAttribute: 'name',
+                                modifyQueryUsing: function (Builder $query, callable $get) {
+                                    $user = Auth::user();
+
+                                    if (!$user) {
+                                        return $query->whereRaw('1 = 0');
+                                    }
+
+                                    if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                        return $query->orderBy('name');
+                                    }
+
+                                    $storeIds = is_array($user->multi_store_id) ? $user->multi_store_id : [];
+                                    $selectedStoreId = $get('store_id');
+
+                                    return $query
+                                        ->where(function (Builder $q) use ($storeIds, $selectedStoreId) {
+                                            $q->whereIn('id', $storeIds);
+
+                                            if ($selectedStoreId) {
+                                                $q->orWhere('id', $selectedStoreId);
+                                            }
+                                        })
+                                        ->orderBy('name');
+                                }
+                            )
+                            ->getOptionLabelFromRecordUsing(
+                                fn($record) => "{$record->name} [{$record->code}]"
+                            )
+                            ->searchable(['name', 'code'])
+                            ->preload()
+                            ->live()
+                            ->required()
+                            ->columnSpan(4),
+
+
                         TextInput::make('number')
                             ->label(fn(callable $get) => match ($get('document_type')) {
                                 'purchase_order' => 'PO Number',
@@ -132,15 +172,15 @@ class PurchaseResource extends BaseResource
                             ->createOptionUsing(function ($data) {
                                 return \App\Models\Vendor::create($data)->name;
                             }),
+
+                    ]),
+                Grid::make(4)
+                    ->schema([
                         TextInput::make('place_of_supply')
                             ->label('Vendor Purchase Invoice No.')
                             ->placeholder('Enter Vendor invoice number')
                             ->required()
-                            ->maxLength(20)
-                            ->columnSpan(4),
-                    ]),
-                Grid::make(3)
-                    ->schema([
+                            ->maxLength(20),
                         Select::make('document_type')
                             ->label('Invoice Type')
                             ->options([
@@ -171,28 +211,114 @@ class PurchaseResource extends BaseResource
                     ->schema([
 
 
+                        // Select::make('purchase_order_id')
+                        //     ->label('Load from Purchase Order')
+                        //     ->options(function () {
+
+                        //         // 🔹 Get PO numbers that are already used in purchase invoices
+                        //         $usedPoNumbers = Invoice::query()
+                        //             ->where('document_type', 'purchase')
+                        //             ->whereNotNull('purchase_order_to_purchase_invoice_no')
+                        //             ->pluck('purchase_order_to_purchase_invoice_no')
+                        //             ->toArray();
+
+                        //         // 🔹 Load only UNUSED purchase orders
+                        //         return Invoice::query()
+                        //         ->with('store')
+                        //             ->where('document_type', 'purchase_order')
+                        //             ->whereNotIn('number', $usedPoNumbers)
+                        //             ->latest('id')
+                        //             ->pluck('number', 'id');
+                        //     })
+                        //     ->searchable()
+                        //     ->reactive()
+                        //     ->afterStateUpdated(function ($state, callable $set, callable $get) {
+
+                        //         if (!$state) {
+                        //             $set('purchase_order_to_purchase_invoice_no', null);
+                        //             $set('billable_id', null);
+                        //             $set('gst_type', 'inclusive');
+                        //             $set('items', []);
+                        //             $set('taxable_value', 0);
+                        //             $set('discount_amount', 0);
+                        //             $set('gst_amount', 0);
+                        //             $set('total_amount', 0);
+
+                        //             return;
+                        //         }
+
+                        //         $po = Invoice::with('items')
+                        //             ->where('document_type', 'purchase_order')
+                        //             ->find($state);
+
+                        //         if (!$po) {
+                        //             return;
+                        //         }
+
+                        //         // 1. Purchase Order reference
+                        //         $set('purchase_order_to_purchase_invoice_no', $po->number);
+
+                        //         if ($po->store_id) {
+                        //             $set('store_id', $po->store_id);
+                        //         }
+
+                        //         // 2. Vendor
+                        //         $set('billable_type', $po->billable_type);
+                        //         $set('billable_id', $po->billable_id);
+
+                        //         // 3. Copy dates
+                        //         $set('document_date', $po->document_date);
+                        //         $set('due_date', $po->due_date);
+
+                        //         // 4. IMPORTANT: Copy original GST type
+                        //         $set('gst_type', $po->gst_type ?? 'inclusive');
+
+                        //         // 5. Copy PO items
+                        //         $items = $po->items->map(fn($item) => [
+                        //             'product_id' => $item->product_id,
+                        //             'quantity' => $item->quantity,
+                        //             'unit_price' => $item->unit_price,
+                        //             'discount' => $item->discount ?? 0,
+                        //             'discount_amount_per_item' => $item->discount_amount_per_item ?? 0,
+                        //             'gst_rate' => $item->gst_rate ?? 0,
+                        //             'gst_amount' => $item->gst_amount ?? 0,
+                        //             'total_amount' => $item->total_amount ?? 0,
+                        //         ])->values()->toArray();
+
+                        //         $set('items', $items);
+
+                        //         // 6. Recalculate using Purchase Order GST logic
+                        //         PurchaseResource::recalculateInvoiceTotals($set, $get);
+
+                        //         // 7. Notes
+                        //         $set('notes', 'Converted from Purchase Order: ' . $po->number);
+                        //     }),
+
+
                         Select::make('purchase_order_id')
                             ->label('Load from Purchase Order')
                             ->options(function () {
-
-                                // 🔹 Get PO numbers that are already used in purchase invoices
                                 $usedPoNumbers = Invoice::query()
                                     ->where('document_type', 'purchase')
                                     ->whereNotNull('purchase_order_to_purchase_invoice_no')
                                     ->pluck('purchase_order_to_purchase_invoice_no')
                                     ->toArray();
 
-                                // 🔹 Load only UNUSED purchase orders
                                 return Invoice::query()
+                                    ->with('store')
                                     ->where('document_type', 'purchase_order')
                                     ->whereNotIn('number', $usedPoNumbers)
                                     ->latest('id')
-                                    ->pluck('number', 'id');
+                                    ->get()
+                                    ->mapWithKeys(fn($po) => [
+                                        $po->id => $po->store
+                                            ? "{$po->number} — {$po->store->name} [{$po->store->code}]"
+                                            : $po->number,
+                                    ]);
                             })
                             ->searchable()
-                            ->reactive()
+                            ->live()
                             ->afterStateUpdated(function ($state, callable $set, callable $get) {
-
                                 if (!$state) {
                                     $set('purchase_order_to_purchase_invoice_no', null);
                                     $set('billable_id', null);
@@ -214,8 +340,9 @@ class PurchaseResource extends BaseResource
                                     return;
                                 }
 
-                                // 1. Purchase Order reference
+                                // 1. Purchase Order reference & Branch from PO
                                 $set('purchase_order_to_purchase_invoice_no', $po->number);
+                                $set('store_id', $po->store_id ? (int) $po->store_id : null);
 
                                 // 2. Vendor
                                 $set('billable_type', $po->billable_type);
@@ -225,7 +352,7 @@ class PurchaseResource extends BaseResource
                                 $set('document_date', $po->document_date);
                                 $set('due_date', $po->due_date);
 
-                                // 4. IMPORTANT: Copy original GST type
+                                // 4. Copy original GST type
                                 $set('gst_type', $po->gst_type ?? 'inclusive');
 
                                 // 5. Copy PO items
@@ -242,12 +369,14 @@ class PurchaseResource extends BaseResource
 
                                 $set('items', $items);
 
-                                // 6. Recalculate using Purchase Order GST logic
+                                // 6. Recalculate totals
                                 PurchaseResource::recalculateInvoiceTotals($set, $get);
 
                                 // 7. Notes
                                 $set('notes', 'Converted from Purchase Order: ' . $po->number);
                             }),
+
+
                         // ->afterStateUpdated(function ($state, callable $set, callable $get) {
 
                         //     if (!$state) {
@@ -657,6 +786,17 @@ class PurchaseResource extends BaseResource
     {
         return $table
             ->columns([
+                Tables\Columns\TextColumn::make('store.name')
+                    ->label('Branch')
+                    ->formatStateUsing(
+                        fn($state, $record) =>
+                            $record->store
+                            ? "{$record->store->name} [{$record->store->code}]"
+                            : '-'
+                    )
+                    ->searchable(['store.name', 'store.code'])
+                    ->sortable()
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('number')->label('PCH No.')->sortable()->searchable()->toggleable(),
                 Tables\Columns\TextColumn::make('place_of_supply')->label('Vendor Invoice No.')->sortable()->searchable()->toggleable(),
                 Tables\Columns\TextColumn::make('purchase_order_to_purchase_invoice_no')->label('Purchase Order')->searchable()->sortable()->default('--'),
