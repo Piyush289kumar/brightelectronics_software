@@ -94,7 +94,7 @@ class StoreInventoryInResource extends BaseResource
                                     titleAttribute: 'code',
                                     modifyQueryUsing: function (Builder $query) {
                                         $user = Auth::user();
-                                        if (! $user) {
+                                        if (!$user) {
                                             return $query->whereRaw('1 = 0');
                                         }
                                         if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
@@ -254,6 +254,7 @@ class StoreInventoryInResource extends BaseResource
 
                                         return Invoice::query()
                                             ->where('document_type', 'purchase_order')
+                                            ->where('total_amount', '>', 0)
                                             ->whereNotIn('id', $usedPurchaseOrders)
                                             ->latest('id')
                                             ->pluck('number', 'id')
@@ -275,6 +276,7 @@ class StoreInventoryInResource extends BaseResource
 
                                         $purchase = Invoice::with(['items', 'billable'])
                                             ->where('document_type', 'purchase_order')
+                                            ->where('total_amount', '>', 0)
                                             ->find($state);
 
                                         if (!$purchase) {
@@ -316,6 +318,7 @@ class StoreInventoryInResource extends BaseResource
 
                                         return Invoice::query()
                                             ->where('document_type', 'purchase')
+                                            ->where('total_amount', '>', 0)
                                             ->whereNotIn('id', $usedPurchaseOrders)
                                             ->latest('id')
                                             ->pluck('number', 'id')
@@ -339,6 +342,7 @@ class StoreInventoryInResource extends BaseResource
                                         $purchase = Invoice::query()
                                             ->with(['items', 'billable'])
                                             ->where('document_type', 'purchase')
+                                            ->where('total_amount', '>', 0)
                                             ->whereKey($state)
                                             ->first();
 
