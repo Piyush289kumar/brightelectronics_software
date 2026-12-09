@@ -191,19 +191,16 @@ class PaymentAdviceResource extends BaseResource
                 Tables\Columns\TextColumn::make("date")->label('Payment Date')->date('d-m-Y')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make("payment_advice_start_date")->label('Start Date')->date('d-m-Y')->searchable()->sortable()->toggleable(),
                 Tables\Columns\TextColumn::make("payment_advice_end_date")->label('End Date')->date('d-m-Y')->searchable()->sortable()->toggleable(),
-                Tables\Columns\TextColumn::make('items_purchase_orders')
-                    ->label('Purchase Orders (PO)')
+                Tables\Columns\TextColumn::make('items_count')->label('Total Advice Items')->counts('items')->sortable(),
+
+                // 1. PCH Column
+                Tables\Columns\TextColumn::make('items_pch_numbers')
+                    ->label('PCH')
                     ->state(function (PaymentAdvice $record): string {
                         return $record->items()
                             ->with('purchaseOrder:id,number')
                             ->get()
-                            ->map(function ($item) {
-                                $poNumber = $item->purchaseOrder?->number;
-
-                                return $poNumber
-                                    ? "{$poNumber} (#{$item->purchase_order_id})"
-                                    : "#{$item->purchase_order_id}";
-                            })
+                            ->map(fn($item) => $item->purchaseOrder?->number ?? "#{$item->purchase_order_id}")
                             ->filter()
                             ->unique()
                             ->implode(', ');
@@ -213,8 +210,6 @@ class PaymentAdviceResource extends BaseResource
 
                         return $query->whereHas('items', function (Builder $items) use ($search) {
                             $items->where('purchase_order_id', 'like', "%{$search}%")
-                                ->orWhere('invoice_no', 'like', "%{$search}%")
-                                ->orWhere('payment_doc_no', 'like', "%{$search}%")
                                 ->orWhereHas('purchaseOrder', function (Builder $po) use ($search) {
                                     $po->where('number', 'like', "%{$search}%");
                                 });
@@ -223,26 +218,55 @@ class PaymentAdviceResource extends BaseResource
                     ->placeholder('-')
                     ->wrap()
                     ->toggleable(),
-                Tables\Columns\TextColumn::make('items_count')->label('Total Advice Items')->counts('items')->sortable(),
-                Tables\Columns\TextColumn::make('items.payment_doc_no')->label('Payment Doc No.')->state(
-                    fn($record) => $record->items()
-                        ->whereNotNull('payment_doc_no')
-                        ->where('payment_doc_no', '!=', '')
-                        ->distinct()
-                        ->orderBy('payment_doc_no')->pluck('payment_doc_no')->implode(', ')
-                )
+
+                // 2. PON Column
+                Tables\Columns\TextColumn::make('items_pon_numbers')
+                    ->label('PON')
+                    ->state(function (PaymentAdvice $record): string {
+                        return $record->items()
+                            ->with('purchaseOrder:id,purchase_order_to_purchase_invoice_no')
+                            ->get()
+                            ->pluck('purchaseOrder.purchase_order_to_purchase_invoice_no')
+                            ->filter()
+                            ->unique()
+                            ->implode(', ');
+                    })
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $search = trim($search);
+
+                        return $query->whereHas('items.purchaseOrder', function (Builder $po) use ($search) {
+                            $po->where('purchase_order_to_purchase_invoice_no', 'like', "%{$search}%");
+                        });
+                    })
+                    ->placeholder('-')
+                    ->wrap()
+                    ->toggleable(),
+
+                // 3. Vendor Invoice Column
+                Tables\Columns\TextColumn::make('items_vendor_invoices')
+                    ->label('Vendor Invoice')
+                    ->state(function (PaymentAdvice $record): string {
+                        return $record->items()
+                            ->with('purchaseOrder:id,place_of_supply')
+                            ->get()
+                            ->map(fn($item) => $item->invoice_no ?: $item->purchaseOrder?->place_of_supply)
+                            ->filter()
+                            ->unique()
+                            ->implode(', ');
+                    })
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         $search = trim($search);
 
                         return $query->whereHas('items', function (Builder $items) use ($search) {
-                            $items->where('purchase_order_id', 'like', "%{$search}%")
-                                ->orWhere('invoice_no', 'like', "%{$search}%")
-                                ->orWhere('payment_doc_no', 'like', "%{$search}%")
-                                // Include PO document number (e.g. PCH-001) if searching by PO number
-                                ->orWhereHas('purchaseOrder', fn(Builder $po) => $po->where('number', 'like', "%{$search}%"));
+                            $items->where('invoice_no', 'like', "%{$search}%")
+                                ->orWhereHas('purchaseOrder', function (Builder $po) use ($search) {
+                                    $po->where('place_of_supply', 'like', "%{$search}%");
+                                });
                         });
                     })
-                    ->placeholder('-')->wrap()->toggleable(),
+                    ->placeholder('-')
+                    ->wrap()
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('items_sum_amount')->label('Total Payment Amount')->sum('items', 'amount')->money('INR')->sortable(),
             ])
             ->defaultSort('created_at', 'desc')

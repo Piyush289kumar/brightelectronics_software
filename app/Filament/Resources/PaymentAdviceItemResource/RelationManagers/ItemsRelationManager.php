@@ -74,8 +74,9 @@ class ItemsRelationManager extends RelationManager
             ->recordTitleAttribute('po_number')
             ->columns([
                 Tables\Columns\TextColumn::make('po_date')->label('Purchase Date'),
-                Tables\Columns\TextColumn::make('purchaseOrder.number')->label('Purchase Invoice'),
-                Tables\Columns\TextColumn::make('invoice_no')->label('Invoice No.'),
+                Tables\Columns\TextColumn::make('purchaseOrder.number')->label('Purchase Invoice (PCH)')->searchable()->sortable(),
+                Tables\Columns\TextColumn::make('purchaseOrder.purchase_order_to_purchase_invoice_no')->label('Purchase Order (PON)')->default('--')->searchable()->sortable(),
+                Tables\Columns\TextColumn::make('invoice_no')->label('Vendor Invoice No.'),
                 Tables\Columns\TextColumn::make('amount')->label('Invoice Amount'),
                 Tables\Columns\TextColumn::make('payment_doc_no')->label('Payment Doc No.'),
 
