@@ -1384,15 +1384,50 @@ class PurchaseResource extends BaseResource
                         ->icon('heroicon-m-banknotes')
                         ->color('warning')
                         ->requiresConfirmation()
+                        ->disabled(function ($livewire): bool {
+                            $records = $livewire->getSelectedTableRecords();
+
+                            if ($records->isEmpty()) {
+                                return true;
+                            }
+
+                            $unpaidPurchases = $records->filter(
+                                fn($r) => $r->document_type === 'purchase'
+                                    && in_array($r->status, ['draft', 'pending', 'partial'])
+                            );
+
+                            if ($unpaidPurchases->isEmpty()) {
+                                return true;
+                            }
+
+                            $stockedInIds = StoreInventoryIn::query()
+                                ->whereIn('purchase_order_id', $unpaidPurchases->pluck('id'))
+                                ->pluck('purchase_order_id')
+                                ->all();
+
+                            // Disable if ANY selected unpaid purchase invoice has not been stocked in yet
+                            return $unpaidPurchases->contains(
+                                fn($r) => !in_array($r->id, $stockedInIds)
+                            );
+                        })
                         ->modalHeading('Bulk Purchase Invoice Payment')
                         ->modalDescription('Pay all selected unpaid purchase invoices in one transaction and record a single combined ledger entry.')
                         ->modalWidth('3xl')
                         ->form(function (?Collection $records) {
                             $records ??= collect();
 
-                            $eligible = $records->filter(
+                            $unpaidPurchases = $records->filter(
                                 fn($r) => $r->document_type === 'purchase'
                                     && in_array($r->status, ['draft', 'pending', 'partial'])
+                            );
+
+                            $stockedInIds = StoreInventoryIn::query()
+                                ->whereIn('purchase_order_id', $unpaidPurchases->pluck('id'))
+                                ->pluck('purchase_order_id')
+                                ->all();
+
+                            $eligible = $unpaidPurchases->filter(
+                                fn($r) => in_array($r->id, $stockedInIds)
                             );
 
                             $totalPayable = $eligible->sum(function ($record) {
@@ -1405,7 +1440,7 @@ class PurchaseResource extends BaseResource
                             return [
                                 Grid::make(2)->schema([
                                     TextInput::make('selected_count')
-                                        ->label('Selected Unpaid Invoices')
+                                        ->label('Selected Unpaid Invoices (Stocked In)')
                                         ->default($eligible->count())
                                         ->disabled(),
 
@@ -1420,7 +1455,7 @@ class PurchaseResource extends BaseResource
 
                                 Textarea::make('purchase_numbers_preview')
                                     ->label('Purchase Numbers Included')
-                                    ->default($purchaseNumbers ?: 'No eligible unpaid purchase invoices selected.')
+                                    ->default($purchaseNumbers ?: 'No eligible stocked-in unpaid purchase invoices selected.')
                                     ->rows(2)
                                     ->disabled()
                                     ->columnSpanFull(),
@@ -1478,12 +1513,12 @@ class PurchaseResource extends BaseResource
                         ->action(function (?Collection $records, array $data, BulkAction $action) {
                             $records ??= collect();
 
-                            $eligible = $records->filter(
+                            $unpaidPurchases = $records->filter(
                                 fn($r) => $r->document_type === 'purchase'
                                     && in_array($r->status, ['draft', 'pending', 'partial'])
                             );
 
-                            if ($eligible->isEmpty()) {
+                            if ($unpaidPurchases->isEmpty()) {
                                 Notification::make()
                                     ->warning()
                                     ->title('No Eligible Invoices')
@@ -1492,6 +1527,31 @@ class PurchaseResource extends BaseResource
 
                                 $action->halt();
                             }
+
+                            // Validate Stock In for all selected unpaid purchase invoices
+                            $stockedInIds = StoreInventoryIn::query()
+                                ->whereIn('purchase_order_id', $unpaidPurchases->pluck('id'))
+                                ->pluck('purchase_order_id')
+                                ->all();
+
+                            $missingStockIn = $unpaidPurchases->filter(
+                                fn($r) => !in_array($r->id, $stockedInIds)
+                            );
+
+                            if ($missingStockIn->isNotEmpty()) {
+                                $missingNumbers = $missingStockIn->pluck('number')->filter()->implode(', ');
+
+                                Notification::make()
+                                    ->danger()
+                                    ->title('Stock In Required Before Payment')
+                                    ->body("Complete Stock In first for: {$missingNumbers}")
+                                    ->persistent()
+                                    ->send();
+
+                                $action->halt();
+                            }
+
+                            $eligible = $unpaidPurchases;
 
                             $error = DB::transaction(function () use ($eligible, $data) {
                                 $account = Account::query()
@@ -1580,7 +1640,7 @@ class PurchaseResource extends BaseResource
                                     'amount' => $grandTotal,
                                     'reference' => $data['reference_no'] ?? null,
                                     'narration' => $narration,
-                                    'is_reconciled' => false, // Pending verification (or set true if immediate)
+                                    'is_reconciled' => false,
                                 ]);
 
                                 return null;
