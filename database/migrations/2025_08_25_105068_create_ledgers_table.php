@@ -42,6 +42,7 @@ return new class extends Migration {
             $table->uuid('transfer_group_id')->nullable();
             $table->foreignId('complain_id')->nullable()->constrained();
             $table->foreignId('job_card_id')->nullable()->constrained();
+            $table->foreignId('payment_advice_id')->nullable()->constrained();
 
             // 🔗 Polymorphic reference (invoice, payment, voucher, transfer, etc.)
             $table->nullableMorphs('ledgerable'); // allows NULL

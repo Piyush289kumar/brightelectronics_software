@@ -70,6 +70,11 @@ class PaymentAdvice extends Model
         return $this->belongsTo(Store::class);
     }
 
+    public function ledgers()
+    {
+        return $this->hasMany(Ledger::class);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Auto-generate Payment Document No

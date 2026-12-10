@@ -1379,37 +1379,11 @@ class PurchaseResource extends BaseResource
                     //     }),
 
 
-                    BulkAction::make('bulkMakePayment')
+                       BulkAction::make('bulkMakePayment')
                         ->label('Make Bulk Payment')
                         ->icon('heroicon-m-banknotes')
                         ->color('warning')
                         ->requiresConfirmation()
-                        ->disabled(function ($livewire): bool {
-                            $records = $livewire->getSelectedTableRecords();
-
-                            if ($records->isEmpty()) {
-                                return true;
-                            }
-
-                            $unpaidPurchases = $records->filter(
-                                fn($r) => $r->document_type === 'purchase'
-                                    && in_array($r->status, ['draft', 'pending', 'partial'])
-                            );
-
-                            if ($unpaidPurchases->isEmpty()) {
-                                return true;
-                            }
-
-                            $stockedInIds = StoreInventoryIn::query()
-                                ->whereIn('purchase_order_id', $unpaidPurchases->pluck('id'))
-                                ->pluck('purchase_order_id')
-                                ->all();
-
-                            // Disable if ANY selected unpaid purchase invoice has not been stocked in yet
-                            return $unpaidPurchases->contains(
-                                fn($r) => !in_array($r->id, $stockedInIds)
-                            );
-                        })
                         ->modalHeading('Bulk Purchase Invoice Payment')
                         ->modalDescription('Pay all selected unpaid purchase invoices in one transaction and record a single combined ledger entry.')
                         ->modalWidth('3xl')
@@ -1528,6 +1502,24 @@ class PurchaseResource extends BaseResource
                                 $action->halt();
                             }
 
+                            // Validate that all selected invoices belong to one branch
+                            $branchIds = $unpaidPurchases
+                                ->pluck('store_id')
+                                ->unique()
+                                ->values();
+
+                            if ($branchIds->count() !== 1 || !$branchIds->first()) {
+
+                                Notification::make()
+                                    ->danger()
+                                    ->title('Multiple Branches Selected')
+                                    ->body('Please select purchase invoices from the same branch only.')
+                                    ->persistent()
+                                    ->send();
+
+                                $action->halt();
+                            }
+
                             // Validate Stock In for all selected unpaid purchase invoices
                             $stockedInIds = StoreInventoryIn::query()
                                 ->whereIn('purchase_order_id', $unpaidPurchases->pluck('id'))
@@ -1562,6 +1554,13 @@ class PurchaseResource extends BaseResource
 
                                 if (!$account) {
                                     return 'Please select a valid active current bank account.';
+                                }
+
+
+                                $selectedBranchId = (int) $eligible->first()->store_id;
+
+                                if ((int) $account->store_id !== $selectedBranchId) {
+                                    return 'Selected bank account does not belong to the purchase invoice branch.';
                                 }
 
                                 $invoicePayments = [];

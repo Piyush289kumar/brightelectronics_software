@@ -20,3 +20,10 @@ ALTER TABLE `payments` ADD `account_id` BIGINT(20) UNSIGNED NULL DEFAULT NULL AF
 
 ALTER TABLE `ledgers`
 ADD COLUMN `transfer_group_id` CHAR(36) NULL AFTER journal_entry_id;
+
+
+I want to need if payment done per purchase invoice at one time or builk purchase invoice payment at one row in both case
+When admin create payment advice in future of these puchase invoice number and create payment advice and generate advice number 
+so put advice number in ledger entrie 
+
+Payment Advices -> in ledger and When advice is create for respected PON store advice number in ledger column.

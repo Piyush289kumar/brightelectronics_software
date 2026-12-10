@@ -415,6 +415,18 @@ class LedgerResource extends BaseResource
                     ->falseColor('danger')
                     ->sortable(),
 
+                Tables\Columns\TextColumn::make('paymentAdvice.payment_advice_number')
+                    ->label('Payment Advice No.')
+                    ->placeholder('-')
+                    ->copyable()
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->whereHas('paymentAdvice', function (Builder $q) use ($search) {
+                            $q->where('payment_advice_number', 'like', "%{$search}%");
+                        });
+                    })
+                    ->sortable()
+                    ->toggleable(),
+
                 Tables\Columns\TextColumn::make('date')
                     ->date('d M Y')
                     ->sortable(),
@@ -436,7 +448,7 @@ class LedgerResource extends BaseResource
                     ->toggleable(),
 
                 Tables\Columns\TextColumn::make('store.name')
-                    ->label('Branch')->formatStateUsing(fn($state, $record) => $record->store ? "{$record->store->name} ({$record->store->code})" : '-')->searchable(['store.name', 'store.code'])->sortable()->toggleable(),
+                    ->label('Branch')->formatStateUsing(fn($state, $record) => $record->store ? "{$record->store->name} ({$record->store->code})" : '-')->sortable()->toggleable(),
 
                 Tables\Columns\TextColumn::make('account.account_name')
                     ->label('Account')
@@ -487,7 +499,6 @@ class LedgerResource extends BaseResource
                     ->dateTime('d M Y h:i A')
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
-            ->searchable(false)
             ->defaultSort('created_at', 'desc')
             ->filters([
 
@@ -572,6 +583,15 @@ class LedgerResource extends BaseResource
                             $query->orWhere('narration', 'like', "%{$search}%");
                         });
                     }),
+
+                Tables\Filters\SelectFilter::make('payment_advice_id')
+                    ->label('Payment Advice')
+                    ->relationship(
+                        name: 'paymentAdvice',
+                        titleAttribute: 'payment_advice_number'
+                    )
+                    ->searchable()
+                    ->preload(),
 
                 // Debit / Credit
                 Tables\Filters\SelectFilter::make('transaction_type')

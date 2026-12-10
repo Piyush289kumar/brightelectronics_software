@@ -27,7 +27,10 @@ class Ledger extends Model
         'reference',
         'narration',
         'payment_reference_image_path',
-        'is_reconciled'
+        'is_reconciled',
+        'payment_advice_id',
+        'ledgerable_type',
+        'ledgerable_id',
     ];
     protected $casts = [
         'is_reconciled' => 'boolean',
@@ -57,6 +60,15 @@ class Ledger extends Model
         return $this->belongsTo(Complain::class);
     }
 
+    public function paymentAdvice()
+    {
+        return $this->belongsTo(PaymentAdvice::class);
+    }
+
+    public function ledgerable()
+    {
+        return $this->morphTo();
+    }
 
     protected static function booted()
     {

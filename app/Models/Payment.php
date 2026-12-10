@@ -200,6 +200,9 @@ class Payment extends Model
                 'amount' => $payment->amount,
                 'reference' => $payment->reference_no,
                 'narration' => 'Purchase Payment for ' . $purchaseNo,
+                // Link this ledger entry to its original payment
+                'ledgerable_type' => Payment::class,
+                'ledgerable_id' => $payment->id,
             ]);
         });
     }
