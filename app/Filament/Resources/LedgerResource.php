@@ -674,40 +674,40 @@ class LedgerResource extends BaseResource
                             return $record->is_reconciled;
                         }),
 
-                    Tables\Actions\Action::make('verify_transfer')
-                        ->label('Verify & Complete')
-                        ->icon('heroicon-o-check-badge')
-                        ->color('success')
-                        ->requiresConfirmation()
-                        ->modalHeading('Verify Transaction & Update Balances')
-                        ->modalDescription(fn(Ledger $record) => $record->transfer_group_id
-                            ? 'This will verify BOTH sides of this account transfer and update both account balances immediately.'
-                            : 'This will mark the ledger entry as reconciled and update the account balance.')
-                        ->visible(
-                            fn(Ledger $record): bool => !$record->is_reconciled
-                                && auth()->user()->hasAnyRole(['Administrator', 'Developer', 'admin'])
-                        )
-                        ->action(function (Ledger $record): void {
-                            DB::transaction(function () use ($record) {
-                                if ($record->transfer_group_id) {
-                                    $entries = Ledger::where('transfer_group_id', $record->transfer_group_id)
-                                        ->where('is_reconciled', false)
-                                        ->get();
+                    // Tables\Actions\Action::make('verify_transfer')
+                    //     ->label('Verify & Complete')
+                    //     ->icon('heroicon-o-check-badge')
+                    //     ->color('success')
+                    //     ->requiresConfirmation()
+                    //     ->modalHeading('Verify Transaction & Update Balances')
+                    //     ->modalDescription(fn(Ledger $record) => $record->transfer_group_id
+                    //         ? 'This will verify BOTH sides of this account transfer and update both account balances immediately.'
+                    //         : 'This will mark the ledger entry as reconciled and update the account balance.')
+                    //     ->visible(
+                    //         fn(Ledger $record): bool => !$record->is_reconciled
+                    //             && auth()->user()->hasAnyRole(['Administrator', 'Developer', 'admin'])
+                    //     )
+                    //     ->action(function (Ledger $record): void {
+                    //         DB::transaction(function () use ($record) {
+                    //             if ($record->transfer_group_id) {
+                    //                 $entries = Ledger::where('transfer_group_id', $record->transfer_group_id)
+                    //                     ->where('is_reconciled', false)
+                    //                     ->get();
 
-                                    foreach ($entries as $entry) {
-                                        $entry->update(['is_reconciled' => true]);
-                                    }
-                                } else {
-                                    $record->update(['is_reconciled' => true]);
-                                }
-                            });
+                    //                 foreach ($entries as $entry) {
+                    //                     $entry->update(['is_reconciled' => true]);
+                    //                 }
+                    //             } else {
+                    //                 $record->update(['is_reconciled' => true]);
+                    //             }
+                    //         });
 
-                            Notification::make()
-                                ->title('Transaction Verified')
-                                ->body('Account balances have been updated.')
-                                ->success()
-                                ->send();
-                        }),
+                    //         Notification::make()
+                    //             ->title('Transaction Verified')
+                    //             ->body('Account balances have been updated.')
+                    //             ->success()
+                    //             ->send();
+                    //     }),
                     Tables\Actions\DeleteAction::make()
                         ->disabled(function ($record) {
                             $user = auth()->user();
