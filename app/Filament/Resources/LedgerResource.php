@@ -18,6 +18,10 @@ use App\Models\Account;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\PaymentAdvice;
+use App\Models\PaymentAdviceItem;
 
 class LedgerResource extends BaseResource
 {
@@ -673,6 +677,145 @@ class LedgerResource extends BaseResource
                             // Others cannot edit after reconciliation
                             return $record->is_reconciled;
                         }),
+
+
+                    Tables\Actions\Action::make('convert_payment_advice')
+                        ->label('Convert to Payment Advice')
+                        ->icon('heroicon-o-document-plus')
+                        ->color('success')
+                        ->requiresConfirmation()
+                        ->modalHeading('Convert Individual Payment to Payment Advice')
+                        ->modalDescription('Create a Payment Advice for this verified purchase payment.')
+                        ->modalSubmitActionLabel('Create Payment Advice')
+
+                        // Show only for individual purchase payment Ledger entries.
+                        ->visible(
+                            fn(Ledger $record): bool =>
+                                $record->transaction_type === 'credit'
+                                && $record->is_reconciled
+                                && is_null($record->payment_advice_id)
+                                && $record->ledgerable_type === Payment::class
+                                && filled($record->ledgerable_id)
+                        )
+
+                        ->action(function (Ledger $record) {
+
+                            try {
+
+                                $advice = DB::transaction(function () use ($record) {
+
+                                    // Lock selected Ledger entry.
+                                    $ledger = Ledger::query()
+                                        ->lockForUpdate()
+                                        ->findOrFail($record->id);
+
+                                    if ($ledger->payment_advice_id) {
+                                        throw new \RuntimeException(
+                                            'This Ledger entry already has a Payment Advice.'
+                                        );
+                                    }
+
+                                    if (
+                                        !$ledger->is_reconciled
+                                        || $ledger->transaction_type !== 'credit'
+                                        || $ledger->ledgerable_type !== Payment::class
+                                    ) {
+                                        throw new \RuntimeException(
+                                            'This is not a verified individual purchase payment.'
+                                        );
+                                    }
+
+                                    // Get the exact Payment linked to this Ledger.
+                                    $payment = Payment::query()
+                                        ->whereKey($ledger->ledgerable_id)
+                                        ->where('payable_type', Invoice::class)
+                                        ->where('type', 'outgoing')
+                                        ->where('status', 'completed')
+                                        ->firstOrFail();
+
+                                    // Verify payment and Ledger details.
+                                    if (
+                                        (int) $payment->account_id !== (int) $ledger->account_id
+                                        || $payment->payment_date != $ledger->date
+                                        || abs((float) $payment->amount - (float) $ledger->amount) > 0.01
+                                    ) {
+                                        throw new \RuntimeException(
+                                            'Payment details do not match this Ledger entry.'
+                                        );
+                                    }
+
+                                    // Get the purchase order.
+                                    $po = Invoice::query()
+                                        ->whereKey($payment->payable_id)
+                                        ->where('document_type', 'purchase')
+                                        ->firstOrFail();
+
+                                    // Check whether this PO already has Payment Advice.
+                                    $alreadyUsed = PaymentAdviceItem::query()
+                                        ->where('purchase_order_id', $po->id)
+                                        ->exists();
+
+                                    if ($alreadyUsed) {
+                                        throw new \RuntimeException(
+                                            'This purchase order already has a Payment Advice.'
+                                        );
+                                    }
+
+                                    if (!$po->billable_id) {
+                                        throw new \RuntimeException(
+                                            'Vendor not found for this purchase order.'
+                                        );
+                                    }
+
+                                    // Create Payment Advice.
+                                    $advice = PaymentAdvice::create([
+                                        'store_id' => $ledger->store_id,
+                                        'vendor_id' => $po->billable_id,
+                                        'date' => $ledger->date,
+                                        'payment_advice_start_date' => $ledger->date,
+                                        'payment_advice_end_date' => $ledger->date,
+                                        'invoice_amount' => $payment->amount,
+                                    ]);
+
+                                    // Create one item for this purchase order.
+                                    PaymentAdviceItem::create([
+                                        'payment_advice_id' => $advice->id,
+                                        'purchase_order_id' => $po->id,
+                                        'invoice_id' => $po->id,
+                                        'invoice_no' => $po->place_of_supply
+                                            ?? $po->vendor?->state
+                                            ?? '',
+                                        'po_date' => $po->document_date,
+                                        'amount' => $payment->amount,
+                                        'payment_doc_no' => $payment->reference_no ?? '',
+                                    ]);
+
+                                    // Link this exact Ledger entry.
+                                    $ledger->update([
+                                        'payment_advice_id' => $advice->id,
+                                    ]);
+
+                                    return $advice;
+                                });
+
+                                Notification::make()
+                                    ->title('Payment Advice created successfully.')
+                                    ->body('Advice Number: ' . $advice->payment_advice_number)
+                                    ->success()
+                                    ->send();
+
+                            } catch (\Throwable $e) {
+
+                                report($e);
+
+                                Notification::make()
+                                    ->title('Payment Advice creation failed.')
+                                    ->body($e->getMessage())
+                                    ->danger()
+                                    ->send();
+                            }
+                        }),
+
 
                     // Tables\Actions\Action::make('verify_transfer')
                     //     ->label('Verify & Complete')
