@@ -50,44 +50,13 @@ class StoreInventoryInResource extends BaseResource
                 // Important Info (Top Section)
                 // ----------------------------
                 Section::make('Important Information')
+                    ->disabled(fn() => !Auth::user()?->hasAnyRole([
+                        'Administrator',
+                        'Developer',
+                        'admin',
+                    ]))
                     ->schema([
                         Grid::make(3)->schema([
-
-
-                            // Select::make('store_id')
-                            //     ->label('Branch')
-                            //     ->relationship(
-                            //         name: 'store',
-                            //         titleAttribute: 'name',
-                            //         modifyQueryUsing: function ($query) {
-
-                            //             $user = Auth::user();
-
-                            //             if (
-                            //                 !$user->hasAnyRole([
-                            //                     'Administrator',
-                            //                     'Developer',
-                            //                     'admin',
-                            //                 ])
-                            //             ) {
-                            //                 $query->where('id', $user->store_id);
-                            //             }
-
-                            //             return $query;
-                            //         }
-                            //     )
-                            //     ->required()
-                            //     ->searchable()
-                            //     ->preload()
-                            //     ->default(fn() => Auth::user()?->store_id)
-                            //     ->disabled(fn() => !Auth::user()?->hasAnyRole([
-                            //         'Administrator',
-                            //         'Developer',
-                            //         'admin',
-                            //     ]))
-                            //     ->live()
-                            //     ->dehydrated(),
-
                             Forms\Components\Select::make('store_id')
                                 ->relationship(
                                     name: 'store',
@@ -126,6 +95,7 @@ class StoreInventoryInResource extends BaseResource
                                 ->relationship('receiver', 'name')
                                 ->searchable()
                                 ->preload()
+                                ->default(fn() => Auth::id())
                                 ->reactive()
                                 ->afterStateUpdated(function ($state, callable $set) {
                                     if ($state === 'other') {
@@ -184,6 +154,19 @@ class StoreInventoryInResource extends BaseResource
                             TextInput::make('delivery_info')->label('Delivery Info')->columnSpanFull(),
                         ])
                     ]),
+
+
+                Forms\Components\Hidden::make('grand_total')
+                    ->default(0)
+                    ->dehydrated(true),
+
+                Forms\Components\Hidden::make('discount_amount')
+                    ->default(0)
+                    ->dehydrated(true),
+
+                Forms\Components\Hidden::make('tax_amount')
+                    ->default(0)
+                    ->dehydrated(true),
 
                 // ----------------------------
                 // Payment Info
@@ -272,13 +255,15 @@ class StoreInventoryInResource extends BaseResource
                                     ->preload()
                                     ->live()
                                     ->afterStateUpdated(function ($state, callable $set) {
-
                                         if (!$state) {
                                             $set('items', []);
                                             $set('notes', null);
                                             $set('invoice_no', null);
                                             $set('vendor_id', null);
                                             $set('invoice_date', null);
+                                            $set('grand_total', 0);
+                                            $set('discount_amount', 0);
+                                            $set('tax_amount', 0);
                                             return;
                                         }
 
@@ -292,9 +277,16 @@ class StoreInventoryInResource extends BaseResource
                                             return;
                                         }
 
+                                        if ($purchase->store_id) {
+                                            $set('store_id', (int) $purchase->store_id);
+                                        }
+
                                         $set('invoice_no', $purchase->number);
                                         $set('vendor_id', $purchase->billable_id);
                                         $set('invoice_date', $purchase->document_date);
+                                        $set('grand_total', (float) ($purchase->total_amount ?? 0));
+                                        $set('discount_amount', (float) ($purchase->discount_amount ?? 0));
+                                        $set('tax_amount', (float) ($purchase->gst_amount ?? 0));
 
                                         $set(
                                             'notes',
@@ -345,14 +337,15 @@ class StoreInventoryInResource extends BaseResource
                                     ->preload()
                                     ->live()
                                     ->afterStateUpdated(function ($state, callable $set) {
-
                                         if (!$state) {
                                             $set('items', []);
                                             $set('notes', null);
                                             $set('invoice_no', null);
                                             $set('vendor_id', null);
                                             $set('invoice_date', null);
-
+                                            $set('grand_total', 0);
+                                            $set('discount_amount', 0);
+                                            $set('tax_amount', 0);
                                             return;
                                         }
 
@@ -365,14 +358,19 @@ class StoreInventoryInResource extends BaseResource
 
                                         if (!$purchase) {
                                             $set('items', []);
-
                                             return;
                                         }
 
-                                        // Auto-fill invoice information
+                                        if ($purchase->store_id) {
+                                            $set('store_id', (int) $purchase->store_id);
+                                        }
+
                                         $set('invoice_no', $purchase->number);
                                         $set('vendor_id', $purchase->billable_id);
                                         $set('invoice_date', $purchase->document_date);
+                                        $set('grand_total', (float) ($purchase->total_amount ?? 0));
+                                        $set('discount_amount', (float) ($purchase->discount_amount ?? 0));
+                                        $set('tax_amount', (float) ($purchase->gst_amount ?? 0));
 
                                         $set(
                                             'notes',
