@@ -247,15 +247,23 @@ class StoreInventoryInResource extends BaseResource
                                 Select::make('purchase_order_source_id')
                                     ->label('Load from Purchase Order (PON)')
                                     ->options(function () {
-                                        $usedPurchaseOrders = StoreInventoryIn::query()
+                                        $usedIds = StoreInventoryIn::query()
                                             ->whereNotNull('purchase_order_id')
                                             ->pluck('purchase_order_id')
+                                            ->toArray();
+
+                                        $usedPoNumbersFromPch = Invoice::query()
+                                            ->where('document_type', 'purchase')
+                                            ->whereIn('id', $usedIds)
+                                            ->whereNotNull('purchase_order_to_purchase_invoice_no')
+                                            ->pluck('purchase_order_to_purchase_invoice_no')
                                             ->toArray();
 
                                         return Invoice::query()
                                             ->where('document_type', 'purchase_order')
                                             ->where('total_amount', '>', 0)
-                                            ->whereNotIn('id', $usedPurchaseOrders)
+                                            ->whereNotIn('id', $usedIds)
+                                            ->whereNotIn('number', $usedPoNumbersFromPch)
                                             ->latest('id')
                                             ->pluck('number', 'id')
                                             ->toArray();
@@ -310,16 +318,25 @@ class StoreInventoryInResource extends BaseResource
                                 Select::make('purchase_invoice_source_id')
                                     ->label('Load from Purchase Invoice')
                                     ->options(function (callable $get) {
-
-                                        $usedPurchaseOrders = StoreInventoryIn::query()
+                                        $usedIds = StoreInventoryIn::query()
                                             ->whereNotNull('purchase_order_id')
                                             ->pluck('purchase_order_id')
+                                            ->toArray();
+
+                                        $usedPoNumbers = Invoice::query()
+                                            ->where('document_type', 'purchase_order')
+                                            ->whereIn('id', $usedIds)
+                                            ->pluck('number')
                                             ->toArray();
 
                                         return Invoice::query()
                                             ->where('document_type', 'purchase')
                                             ->where('total_amount', '>', 0)
-                                            ->whereNotIn('id', $usedPurchaseOrders)
+                                            ->whereNotIn('id', $usedIds)
+                                            ->where(function (Builder $q) use ($usedPoNumbers) {
+                                                $q->whereNull('purchase_order_to_purchase_invoice_no')
+                                                    ->orWhereNotIn('purchase_order_to_purchase_invoice_no', $usedPoNumbers);
+                                            })
                                             ->latest('id')
                                             ->pluck('number', 'id')
                                             ->toArray();

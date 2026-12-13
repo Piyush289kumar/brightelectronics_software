@@ -1156,8 +1156,6 @@ class PurchaseResource extends BaseResource
                         })
                         //->visible(fn($record) => $record->status !== 'paid' && $record->document_type === 'purchase')
                         ->visible(function ($record) {
-
-                            // Only for Purchase Invoice
                             if (
                                 $record->status === 'paid' ||
                                 $record->document_type !== 'purchase'
@@ -1165,11 +1163,30 @@ class PurchaseResource extends BaseResource
                                 return false;
                             }
 
-                            // Check whether Stock In was created
-                            // from THIS Purchase Invoice
-                            return StoreInventoryIn::query()
+                            // 1. Stock In created directly from this Purchase Invoice (PCH)
+                            $stockedInByPurchase = StoreInventoryIn::query()
                                 ->where('purchase_order_id', $record->id)
                                 ->exists();
+
+                            if ($stockedInByPurchase) {
+                                return true;
+                            }
+
+                            // 2. Stock In created earlier from the linked Purchase Order (PON)
+                            if (filled($record->purchase_order_to_purchase_invoice_no)) {
+                                $poId = Invoice::query()
+                                    ->where('document_type', 'purchase_order')
+                                    ->where('number', $record->purchase_order_to_purchase_invoice_no)
+                                    ->value('id');
+
+                                if ($poId) {
+                                    return StoreInventoryIn::query()
+                                        ->where('purchase_order_id', $poId)
+                                        ->exists();
+                                }
+                            }
+
+                            return false;
                         }),
 
 
@@ -1379,7 +1396,7 @@ class PurchaseResource extends BaseResource
                     //     }),
 
 
-                       BulkAction::make('bulkMakePayment')
+                    BulkAction::make('bulkMakePayment')
                         ->label('Make Bulk Payment')
                         ->icon('heroicon-m-banknotes')
                         ->color('warning')
@@ -1395,10 +1412,7 @@ class PurchaseResource extends BaseResource
                                     && in_array($r->status, ['draft', 'pending', 'partial'])
                             );
 
-                            $stockedInIds = StoreInventoryIn::query()
-                                ->whereIn('purchase_order_id', $unpaidPurchases->pluck('id'))
-                                ->pluck('purchase_order_id')
-                                ->all();
+                            $stockedInIds = static::getStockedInPurchaseIds($unpaidPurchases);
 
                             $eligible = $unpaidPurchases->filter(
                                 fn($r) => in_array($r->id, $stockedInIds)
@@ -1521,10 +1535,7 @@ class PurchaseResource extends BaseResource
                             }
 
                             // Validate Stock In for all selected unpaid purchase invoices
-                            $stockedInIds = StoreInventoryIn::query()
-                                ->whereIn('purchase_order_id', $unpaidPurchases->pluck('id'))
-                                ->pluck('purchase_order_id')
-                                ->all();
+                            $stockedInIds = static::getStockedInPurchaseIds($unpaidPurchases);
 
                             $missingStockIn = $unpaidPurchases->filter(
                                 fn($r) => !in_array($r->id, $stockedInIds)
@@ -1667,6 +1678,52 @@ class PurchaseResource extends BaseResource
                     ExportBulkAction::make()
                 ]),
             ]);
+    }
+
+    public static function getStockedInPurchaseIds(Collection $purchases): array
+    {
+        if ($purchases->isEmpty()) {
+            return [];
+        }
+
+        // 1. Purchases stocked in directly via PCH ID
+        $directIds = StoreInventoryIn::query()
+            ->whereIn('purchase_order_id', $purchases->pluck('id'))
+            ->pluck('purchase_order_id')
+            ->all();
+
+        // 2. Purchases created from a PON that was already stocked in
+        $poNumbers = $purchases
+            ->pluck('purchase_order_to_purchase_invoice_no')
+            ->filter()
+            ->unique()
+            ->values();
+
+        $poStockedPurchaseIds = [];
+
+        if ($poNumbers->isNotEmpty()) {
+            $poMap = Invoice::query()
+                ->where('document_type', 'purchase_order')
+                ->whereIn('number', $poNumbers)
+                ->pluck('id', 'number');
+
+            $stockedPoIds = StoreInventoryIn::query()
+                ->whereIn('purchase_order_id', $poMap->values())
+                ->pluck('purchase_order_id')
+                ->all();
+
+            $poStockedPurchaseIds = $purchases
+                ->filter(function ($purchase) use ($poMap, $stockedPoIds) {
+                    $poNumber = $purchase->purchase_order_to_purchase_invoice_no;
+                    $poId = $poNumber ? ($poMap[$poNumber] ?? null) : null;
+
+                    return $poId && in_array($poId, $stockedPoIds);
+                })
+                ->pluck('id')
+                ->all();
+        }
+
+        return array_values(array_unique(array_merge($directIds, $poStockedPurchaseIds)));
     }
     public static function getRelations(): array
     {
