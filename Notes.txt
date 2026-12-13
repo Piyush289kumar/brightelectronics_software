@@ -27,3 +27,6 @@ When admin create payment advice in future of these puchase invoice number and c
 so put advice number in ledger entrie 
 
 Payment Advices -> in ledger and When advice is create for respected PON store advice number in ledger column.
+
+
+ALTER TABLE `payment_advices` ADD COLUMN `document_id` CHAR(36) NULL AFTER `payment_doc_no`;

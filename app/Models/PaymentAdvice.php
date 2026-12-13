@@ -25,6 +25,7 @@ class PaymentAdvice extends Model
         'invoice_id',
         'invoice_amount',
         'payment_doc_no',
+        'document_id',
         'meta',
     ];
 
@@ -73,6 +74,11 @@ class PaymentAdvice extends Model
     public function ledgers()
     {
         return $this->hasMany(Ledger::class);
+    }
+
+    public function document()
+    {
+        return $this->belongsTo(Document::class, 'document_id');
     }
 
     /*

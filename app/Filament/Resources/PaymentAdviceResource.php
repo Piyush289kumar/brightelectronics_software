@@ -60,7 +60,7 @@ class PaymentAdviceResource extends BaseResource
                                 if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
                                     return $query;
                                 }
-                                $storeIds = $user->multi_store_id ?? [];
+                                $storeIds = $user->multi_store_aid ?? [];
 
                                 return $query->whereIn('id', is_array($storeIds) ? $storeIds : []);
                             }
@@ -392,148 +392,10 @@ class PaymentAdviceResource extends BaseResource
                         ->modalHeading('Payment Advice Preview')
                         ->modalButton('Print')
                         ->modalContent(function (PaymentAdvice $record) {
+                            $document = self::generatePaymentAdviceDocument($record);
 
-                            // 1️⃣ Fetch template (ID = 16)
-                            $template = DocumentTemplate::find(16);
-                            $templateBody = (string) ($template->body ?? '');
-
-                            // 2️⃣ Build items HTML
-                            $itemsHtml = $record->items->map(function ($item, $index) {
-                                return "
-                <tr style='border-bottom:1px solid #000;'>
-                    <td style='padding:6px; text-align:center;'>" . ($index + 1) . "</td>
-                    <td style='padding:6px; text-align:center;'>" . \Carbon\Carbon::parse($item->po_date)->format('d-m-Y') . "</td>
-                    <td style='padding:6px; text-align:center;'>" . ($item->purchaseOrder?->number ?? '') . "</td>
-                    <td style='padding:6px; text-align:center;'>" . ($item->invoice_no ?? '') . "</td>
-                    <td style='padding:6px; text-align:right;'>₹ " . number_format($item->amount, 2) . "</td>
-                    <td style='padding:6px; text-align:center;'>" . $item->payment_doc_no . "</td>
-                </tr>";
-                            })->implode('');
-
-                            $totalAmount = (float) $record->items->sum('amount');
-
-                            // 3️⃣ Replace placeholders
-                            $map = [
-                                '$ACCOUNT_NAME' => $record->vendor->name ?? '',
-                                '$ACCOUNT_ADDRESS' => $record->vendor->address ?? '',
-                                '$ACCOUNT_PHONE' => $record->vendor->phone ?? '',
-                                '$ACCOUNT_GSTIN' => $record->vendor->gst_number ?? '',
-                                '$ACCOUNT_STATE' => $record->vendor->state ?? '',
-                                '$PAYMENT_DOC_NO' => $record->payment_doc_no,
-                                '$DATE' => \Carbon\Carbon::parse($record->date)->format('d-m-Y'),
-                                '$AMOUNT' => number_format($totalAmount, 2),
-                                '$AMOUNT_IN_WORDS' => ucfirst(
-                                    \NumberFormatter::create('en_IN', \NumberFormatter::SPELLOUT)->format($totalAmount)
-                                ),
-                                '$ITEMS' => $itemsHtml,
-                            ];
-
-                            $body = $templateBody;
-                            foreach ($map as $key => $value) {
-                                $body = str_replace($key, (string) $value, $body);
-                            }
-
-                            // 4️⃣ Delete old document
-                            if ($record->document_id) {
-                                Document::where('id', $record->document_id)->delete();
-                            }
-
-                            // 5️⃣ Create document
-                            $document = Document::create([
-                                'document_template_id' => 16,
-                                'model_type' => PaymentAdvice::class,
-                                'model_id' => $record->id,
-                                'body' => $body,
-                            ]);
-
-                            // 6️⃣ Save document_id
-                            // $record->document_id = $document->id;
-                            $record->save();
-
-                            // 7️⃣ Return preview
                             return view('filament-docs::print', ['record' => $document]);
                         }),
-
-                    /* =========================
-                       PRINT PAYMENT ADVICE
-                       ========================= */
-                    //         Tables\Actions\Action::make('print_payment_advice')
-                    //             ->label('Print')
-                    //             ->icon('heroicon-s-printer')
-                    //             ->color('warning')
-                    //             ->action(function (PaymentAdvice $record, $livewire) {
-
-                    //                 // 🔁 SAME LOGIC AS PREVIEW (generate first)
-
-                    //                 $template = DocumentTemplate::find(16);
-                    //                 $templateBody = (string) ($template->body ?? '');
-
-                    //                 $itemsHtml = $record->items->map(function ($item, $index) {
-                    //                     return "
-                    //     <tr style='border-bottom:1px solid #000;'>
-                    //         <td style='padding:6px; text-align:center;'>" . ($index + 1) . "</td>
-                    //         <td style='padding:6px; text-align:center;'>" . \Carbon\Carbon::parse($item->po_date)->format('d-m-Y') . "</td>
-                    //         <td style='padding:6px; text-align:center;'>" . ($item->purchaseOrder?->number ?? '') . "</td>
-                    //         <td style='padding:6px; text-align:center;'>" . ($item->invoice_no ?? '') . "</td>
-                    //         <td style='padding:6px; text-align:right;'>₹ " . number_format($item->amount, 2) . "</td>
-                    //         <td style='padding:6px; text-align:center;'>" . $item->payment_doc_no . "</td>
-                    //     </tr>";
-                    //                 })->implode('');
-
-                    //                 $totalAmount = (float) $record->items->sum('amount');
-
-                    //                 $map = [
-                    //                     '$ACCOUNT_NAME' => $record->vendor->name ?? '',
-                    //                     '$ACCOUNT_ADDRESS' => $record->vendor->address ?? '',
-                    //                     '$ACCOUNT_PHONE' => $record->vendor->phone ?? '',
-                    //                     '$ACCOUNT_GSTIN' => $record->vendor->gst_number ?? '',
-                    //                     '$ACCOUNT_STATE' => $record->vendor->state ?? '',
-                    //                     '$PAYMENT_DOC_NO' => $record->payment_doc_no,
-                    //                     '$DATE' => \Carbon\Carbon::parse($record->date)->format('d-m-Y'),
-                    //                     '$AMOUNT' => number_format($totalAmount, 2),
-                    //                     '$AMOUNT_IN_WORDS' => ucfirst(
-                    //                         \NumberFormatter::create('en_IN', \NumberFormatter::SPELLOUT)->format($totalAmount)
-                    //                     ),
-                    //                     '$ITEMS' => $itemsHtml,
-                    //                 ];
-
-                    //                 $body = $templateBody;
-                    //                 foreach ($map as $key => $value) {
-                    //                     $body = str_replace($key, (string) $value, $body);
-                    //                 }
-
-                    //                 if ($record->document_id) {
-                    //                     Document::where('id', $record->document_id)->delete();
-                    //                 }
-
-                    //                 $document = Document::create([
-                    //                     'document_template_id' => 16,
-                    //                     'model_type' => PaymentAdvice::class,
-                    //                     'model_id' => $record->id,
-                    //                     'body' => $body,
-                    //                 ]);
-
-                    //                 // $record->document_id = $document->id;
-                    //                 $record->save();
-
-                    //                 // 🖨 PRINT
-                    //                 $url = PrintDocument::getUrl(['record' => $document->id]);
-
-                    //                 $livewire->js(<<<JS
-                    //     const iframe = document.createElement('iframe');
-                    //     iframe.style.position = 'absolute';
-                    //     iframe.style.width = '0';
-                    //     iframe.style.height = '0';
-                    //     iframe.style.border = '0';
-                    //     iframe.src = "{$url}";
-                    //     document.body.appendChild(iframe);
-                    //     iframe.onload = function () {
-                    //         iframe.contentWindow.focus();
-                    //         iframe.contentWindow.print();
-                    //     };
-                    // JS);
-                    //             }),
-
 
                     Tables\Actions\Action::make('print_payment_advice')
                         ->label('Print')
@@ -542,7 +404,7 @@ class PaymentAdviceResource extends BaseResource
                         ->action(function (PaymentAdvice $record, $livewire) {
 
                             // Generate latest document
-                            self::generatePaymentAdviceDocument($record);
+                            $document = self::generatePaymentAdviceDocument($record);
 
                             // Vendor code
                             $vendorCode = $record->vendor?->code ?? 'VENDOR';
@@ -555,7 +417,7 @@ class PaymentAdviceResource extends BaseResource
 
                             // Print URL
                             $url = PrintDocument::getUrl([
-                                'record' => $record->document_id,
+                                'record' => $document->id,
                             ]);
 
                             $livewire->js(<<<JS
@@ -642,25 +504,48 @@ class PaymentAdviceResource extends BaseResource
         $template = DocumentTemplate::find(16);
         $body = (string) ($template->body ?? '');
 
-        // 2️⃣ Build ITEMS rows
-        $itemsHtml = $record->items->map(function ($item, $index) {
 
-            $poNumber = $item->purchaseOrder?->number ?? '';
+        // Ensure items + purchaseOrder + store + vendor are loaded
+        $record->loadMissing(['items.purchaseOrder', 'store', 'vendor']);
+
+        // Resolve header Payment Doc No. (from parent column or unique item payment_doc_no values)
+        $headerPaymentDocNo = filled($record->payment_doc_no)
+            ? $record->payment_doc_no
+            : $record->items
+                ->pluck('payment_doc_no')
+                ->filter(fn($val) => filled($val))
+                ->unique()
+                ->implode(', ');
+
+        // 2️⃣ Build ITEMS rows (Show PON instead of PCH)
+        $itemsHtml = $record->items->map(function ($item, $index) use ($record) {
+
+            $ponNumber = $item->purchaseOrder?->purchase_order_to_purchase_invoice_no
+                ?: ($item->purchaseOrder?->number ?? '');
             $invoiceNo = $item->invoice_no ?? '';
             $date = Carbon::parse($item->po_date)->format('d-m-Y');
+            $itemPaymentDocNo = filled($item->payment_doc_no)
+                ? $item->payment_doc_no
+                : ($record->payment_doc_no ?? '');
 
             return "
         <tr style='border-bottom:1px solid #000;'>
             <td style='padding:6px; text-align:center;'>" . ($index + 1) . "</td>
             <td style='padding:6px; text-align:center;'>{$date}</td>
-            <td style='padding:6px; text-align:center;'>{$poNumber}</td>
+            <td style='padding:6px; text-align:center;'>{$ponNumber}</td>
             <td style='padding:6px; text-align:center;'>{$invoiceNo}</td>
             <td style='padding:6px; text-align:right;'>₹ " . number_format($item->amount, 2) . "</td>
-            <td style='padding:6px; text-align:center;'>{$item->payment_doc_no}</td>
+            <td style='padding:6px; text-align:center;'>{$itemPaymentDocNo}</td>
         </tr>";
         })->implode('');
+
         // 3️⃣ Calculate total amount
-        $totalAmount = $record->items->sum('amount');
+        $totalAmount = (float) $record->items->sum('amount');
+
+        // Branch Name + Code
+        $branch = $record->store
+            ? "{$record->store->name} ({$record->store->code})"
+            : '';
 
         // 4️⃣ Replace template variables
         $map = [
@@ -669,10 +554,13 @@ class PaymentAdviceResource extends BaseResource
             '$ACCOUNT_PHONE' => $record->vendor->phone ?? '',
             '$ACCOUNT_GSTIN' => $record->vendor->gst_number ?? '',
             '$ACCOUNT_STATE' => $record->vendor->state ?? '',
-            '$PAYMENT_DOC_NO' => $record->payment_doc_no,
+            '$BRANCH' => $branch,
+            '$PAYMENT_DOC_NO' => $headerPaymentDocNo,
             '$DATE' => Carbon::parse($record->date)->format('d-m-Y'),
             '$AMOUNT' => number_format($totalAmount, 2),
-            '$AMOUNT_IN_WORDS' => \NumberFormatter::create('en_IN', \NumberFormatter::SPELLOUT)->format($record->total_amount),
+            '$AMOUNT_IN_WORDS' => ucfirst(
+                \NumberFormatter::create('en_IN', \NumberFormatter::SPELLOUT)->format($totalAmount)
+            ),
             '$ITEMS' => $itemsHtml,
         ];
 
@@ -693,9 +581,10 @@ class PaymentAdviceResource extends BaseResource
             'body' => $body,
         ]);
 
+        $record->document_id = $document->id;
         $record->save();
 
-        return view('filament-docs::print', ['record' => $document]);
+        return $document;
     }
 
     protected static function printPaymentAdvice(PaymentAdvice $record, $livewire): void

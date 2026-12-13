@@ -22,6 +22,7 @@ return new class extends Migration {
             $table->string('invoice')->nullable();
             $table->decimal('invoice_amount', 12, 2)->default(0);
             $table->string('payment_doc_no')->nullable();
+            $table->foreignId('document_id')->nullable()->constrained('documents')->nullOnDelete();
             $table->json('meta')->nullable();
             $table->timestamps();
         });
