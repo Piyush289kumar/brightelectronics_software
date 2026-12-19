@@ -281,9 +281,20 @@ class StoreInventoryInResource extends BaseResource
                                             $set('store_id', (int) $purchase->store_id);
                                         }
 
-                                        $set('invoice_no', $purchase->number);
-                                        $set('vendor_id', $purchase->billable_id);
-                                        $set('invoice_date', $purchase->document_date);
+                                        // Fetch linked Purchase Invoice (PCH) to get vendor-given invoice number if not on PO
+                                        $linkedPurchaseInvoice = Invoice::query()
+                                            ->where('document_type', 'purchase')
+                                            ->where('purchase_order_to_purchase_invoice_no', $purchase->number)
+                                            ->latest('id')
+                                            ->first();
+
+                                        $vendorInvoiceNo = $linkedPurchaseInvoice?->place_of_supply
+                                            ?: $purchase->place_of_supply
+                                            ?: $purchase->number;
+
+                                        $set('invoice_no', $vendorInvoiceNo);
+                                        $set('vendor_id', $linkedPurchaseInvoice?->billable_id ?? $purchase->billable_id);
+                                        $set('invoice_date', $linkedPurchaseInvoice?->document_date ?? $purchase->document_date);
                                         $set('grand_total', (float) ($purchase->total_amount ?? 0));
                                         $set('discount_amount', (float) ($purchase->discount_amount ?? 0));
                                         $set('tax_amount', (float) ($purchase->gst_amount ?? 0));
@@ -365,9 +376,11 @@ class StoreInventoryInResource extends BaseResource
                                             $set('store_id', (int) $purchase->store_id);
                                         }
 
-                                        $set('invoice_no', $purchase->number);
+                                        $vendorInvoiceNo = $purchase->place_of_supply ?: $purchase->number;
+
+                                        $set('invoice_no', $vendorInvoiceNo);
                                         $set('vendor_id', $purchase->billable_id);
-                                        $set('invoice_date', $purchase->document_date);
+                                        $set('invoice_date', $purchase->document_date);                                        
                                         $set('grand_total', (float) ($purchase->total_amount ?? 0));
                                         $set('discount_amount', (float) ($purchase->discount_amount ?? 0));
                                         $set('tax_amount', (float) ($purchase->gst_amount ?? 0));
