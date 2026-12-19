@@ -130,7 +130,7 @@ class ProductVendorResource extends BaseResource
 
                 // ✅ Created Date
                 Tables\Columns\TextColumn::make('created_at')
-                    ->date()
+                    ->dateTime()
                     ->label('Created'),
 
             ])

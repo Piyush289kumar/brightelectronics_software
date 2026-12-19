@@ -500,7 +500,7 @@ class LedgerResource extends BaseResource
                     ),
 
                 Tables\Columns\TextColumn::make('created_at')
-                    ->dateTime('d M Y h:i A')
+                    ->dateTime()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('created_at', 'desc')

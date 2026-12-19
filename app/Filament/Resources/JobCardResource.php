@@ -178,7 +178,7 @@ class JobCardResource extends BaseResource
                             ->live(onBlur: true)
                             ->afterStateUpdated(
                                 fn($state, callable $set, callable $get) =>
-                                \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
+                                    \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
                             )
                             ->disabled(fn() => !static::canEditFinancials()),
 
@@ -191,7 +191,7 @@ class JobCardResource extends BaseResource
                             ->live(onBlur: true)
                             ->afterStateUpdated(
                                 fn($state, callable $set, callable $get) =>
-                                \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
+                                    \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
                             ),
 
                         Forms\Components\TextInput::make('on_delivery_amount')
@@ -203,7 +203,7 @@ class JobCardResource extends BaseResource
                             ->live(onBlur: true)
                             ->afterStateUpdated(
                                 fn($state, callable $set, callable $get) =>
-                                \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
+                                    \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
                             ),
 
                         Forms\Components\TextInput::make('amount')
@@ -214,7 +214,7 @@ class JobCardResource extends BaseResource
                             ->live(onBlur: true)
                             ->afterStateUpdated(
                                 fn($state, callable $set, callable $get) =>
-                                \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
+                                    \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
                             )->disabled(fn() => !static::canEditFinancials()),
                     ]),
 
@@ -228,7 +228,7 @@ class JobCardResource extends BaseResource
                                     ->label('Lead Source')
                                     ->content(
                                         fn($record) =>
-                                        $record?->complain?->leadSource?->lead_name ?? 'N/A'
+                                            $record?->complain?->leadSource?->lead_name ?? 'N/A'
                                     )
                                     ->extraAttributes([
                                         'class' => 'text-primary-600 font-semibold text-sm'
@@ -257,7 +257,7 @@ class JobCardResource extends BaseResource
 
                             Forms\Components\Section::make('Engineer Incentives')
                                 ->icon('heroicon-o-users')
-                                ->schema([                                    
+                                ->schema([
 
                                     Forms\Components\Repeater::make('incentive_percentages')
                                         ->dehydrated(true)
@@ -265,7 +265,7 @@ class JobCardResource extends BaseResource
                                         ->label('Engineers')
                                         ->visible(
                                             fn() =>
-                                            ! Auth::user()?->hasAnyRole(['Engineer', 'Machine Men'])
+                                                !Auth::user()?->hasAnyRole(['Engineer', 'Machine Men'])
                                         )
                                         ->schema([
                                             Forms\Components\Select::make('user_id')
@@ -315,7 +315,7 @@ class JobCardResource extends BaseResource
                                         ->reactive()
                                         ->afterStateUpdated(
                                             fn($set, $get) =>
-                                            \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
+                                                \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
                                         ),
 
                                     // Engineer / Machine Men: show only their own row.
@@ -323,7 +323,7 @@ class JobCardResource extends BaseResource
                                         ->label('My Engineer Incentive')
                                         ->visible(
                                             fn() =>
-                                            Auth::user()?->hasAnyRole(['Engineer', 'Machine Men'])
+                                                Auth::user()?->hasAnyRole(['Engineer', 'Machine Men'])
                                         )
                                         ->content(function ($get) {
                                             $rows = collect($get('incentive_percentages') ?? []);
@@ -332,7 +332,7 @@ class JobCardResource extends BaseResource
                                                 fn($row) => (int) ($row['user_id'] ?? 0) === (int) Auth::id()
                                             );
 
-                                            if (! $myRecord) {
+                                            if (!$myRecord) {
                                                 return 'No incentive record found.';
                                             }
 
@@ -386,7 +386,7 @@ class JobCardResource extends BaseResource
                                         ->reactive()
                                         ->afterStateUpdated(
                                             fn($state, $set, $get) =>
-                                            \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
+                                                \App\Filament\Resources\JobCardResource::recalculateAll($set, $get)
                                         ),
 
                                     Forms\Components\TextInput::make('unit_rate')
@@ -443,86 +443,86 @@ class JobCardResource extends BaseResource
                                 'md' => 3,      // Tablet
                                 'xl' => 5,      // Desktop
                             ])->schema([
-                                Forms\Components\TextInput::make('expense')
-                                    ->label('Product Expense (₹)')
-                                    ->disabled()
-                                    ->dehydrated(true)
-                                    ->reactive(),
+                                        Forms\Components\TextInput::make('expense')
+                                            ->label('Product Expense (₹)')
+                                            ->disabled()
+                                            ->dehydrated(true)
+                                            ->reactive(),
 
-                                Forms\Components\TextInput::make('gst_amount')
-                                    ->label('GST Amount (18%)')
-                                    ->disabled()
-                                    ->dehydrated(true)
-                                    ->reactive(),
+                                        Forms\Components\TextInput::make('gst_amount')
+                                            ->label('GST Amount (18%)')
+                                            ->disabled()
+                                            ->dehydrated(true)
+                                            ->reactive(),
 
-                                Forms\Components\TextInput::make('gross_amount')
-                                    ->label('Gross After Expense (₹)')
-                                    ->disabled()
-                                    ->dehydrated(true)
-                                    ->reactive(),
+                                        Forms\Components\TextInput::make('gross_amount')
+                                            ->label('Gross After Expense (₹)')
+                                            ->disabled()
+                                            ->dehydrated(true)
+                                            ->reactive(),
 
-                                Forms\Components\TextInput::make('incentive_amount')
-                                    ->label('Engineer Total Cut (₹)')
-                                    ->disabled()
-                                    ->dehydrated(true)
-                                    ->prefix('₹')
-                                    ->extraAttributes([
-                                        'class' => 'font-bold text-warning-600'
-                                    ]),
+                                        Forms\Components\TextInput::make('incentive_amount')
+                                            ->label('Engineer Total Cut (₹)')
+                                            ->disabled()
+                                            ->dehydrated(true)
+                                            ->prefix('₹')
+                                            ->extraAttributes([
+                                                'class' => 'font-bold text-warning-600'
+                                            ]),
 
-                                Forms\Components\TextInput::make('bright_electronics_profit')
-                                    ->label('Profit (₹)')
-                                    ->disabled()
-                                    ->dehydrated(true)
-                                    ->reactive(),
+                                        Forms\Components\TextInput::make('bright_electronics_profit')
+                                            ->label('Profit (₹)')
+                                            ->disabled()
+                                            ->dehydrated(true)
+                                            ->reactive(),
 
-                                Grid::make()->schema([
+                                        Grid::make()->schema([
 
-                                    Forms\Components\TextInput::make('payment_reference_number')
-                                        ->label('Payment Reference Number')
-                                        ->placeholder('Enter UPI / Transaction Ref No.')
-                                        ->maxLength(255),
+                                            Forms\Components\TextInput::make('payment_reference_number')
+                                                ->label('Payment Reference Number')
+                                                ->placeholder('Enter UPI / Transaction Ref No.')
+                                                ->maxLength(255),
 
-                                    Forms\Components\FileUpload::make('payment_reference_image_path')
-                                        ->label('Payment Reference Image')
-                                        ->image()
-                                        ->previewable(true)
-                                        ->nullable()
-                                        ->directory('payment-references')
-                                        ->disk('public')
-                                        ->visibility('public')
-                                        ->imagePreviewHeight('150')
-                                        ->downloadable()
-                                        ->openable()
-                                        ->acceptedFileTypes([
-                                            'image/jpeg',
-                                            'image/png',
-                                            'image/webp',
+                                            Forms\Components\FileUpload::make('payment_reference_image_path')
+                                                ->label('Payment Reference Image')
+                                                ->image()
+                                                ->previewable(true)
+                                                ->nullable()
+                                                ->directory('payment-references')
+                                                ->disk('public')
+                                                ->visibility('public')
+                                                ->imagePreviewHeight('150')
+                                                ->downloadable()
+                                                ->openable()
+                                                ->acceptedFileTypes([
+                                                    'image/jpeg',
+                                                    'image/png',
+                                                    'image/webp',
+                                                ])
+                                                ->maxSize(2048)
+                                                ->required(fn(Forms\Get $get) => filled($get('payment_reference_number')))
+                                                ->validationMessages([
+                                                    'required' => 'Payment reference image is required when a reference number is entered.',
+                                                ]),
+
+                                            Forms\Components\Toggle::make('job_verified_by_admin')
+                                                ->label('Verified by Admin')
+                                                ->helperText('Only Admins can verify the job card. This is a read-only field for other users.')
+                                                ->inline(false)
+                                                ->default(false)
+                                                ->onColor('success')
+                                                ->offColor('danger')
+                                                ->onIcon('heroicon-o-check-circle')
+                                                ->offIcon('heroicon-o-x-circle')
+                                                ->visible(fn() => auth()->user()->hasAnyRole([
+                                                    'Administrator',
+                                                    'Developer',
+                                                    'admin',
+                                                    'Team Leader',
+                                                    'Team Lead',
+                                                ]))
                                         ])
-                                        ->maxSize(2048)
-                                        ->required(fn(Forms\Get $get) => filled($get('payment_reference_number')))
-                                        ->validationMessages([
-                                            'required' => 'Payment reference image is required when a reference number is entered.',
-                                        ]),
-
-                                    Forms\Components\Toggle::make('job_verified_by_admin')
-                                        ->label('Verified by Admin')
-                                        ->helperText('Only Admins can verify the job card. This is a read-only field for other users.')
-                                        ->inline(false)
-                                        ->default(false)
-                                        ->onColor('success')
-                                        ->offColor('danger')
-                                        ->onIcon('heroicon-o-check-circle')
-                                        ->offIcon('heroicon-o-x-circle')
-                                        ->visible(fn() => auth()->user()->hasAnyRole([
-                                            'Administrator',
-                                            'Developer',
-                                            'admin',
-                                            'Team Leader',
-                                            'Team Lead',
-                                        ]))
-                                ])
-                            ]),
+                                    ]),
 
                         ])
                         ->collapsible()
@@ -677,7 +677,7 @@ class JobCardResource extends BaseResource
             $userId = (int) ($row['user_id'] ?? 0);
             $user = $users->get($userId);
 
-            if (! $user) {
+            if (!$user) {
                 $engineers[$index]['percent'] = 0;
                 $engineers[$index]['amount'] = 0;
                 continue;
@@ -788,7 +788,7 @@ class JobCardResource extends BaseResource
 
                 Tables\Columns\TextColumn::make('incentive_percentages_text')
                     ->label('Engineer Incentives')
-                    ->visible(fn() => Auth::user()?->hasAnyRole([                        
+                    ->visible(fn() => Auth::user()?->hasAnyRole([
                         'Administrator',
                         'Developer',
                         'admin',
@@ -799,11 +799,13 @@ class JobCardResource extends BaseResource
                         $incentives = $record->incentive_percentages ?? [];
 
                         // Admin and Team Leader: show all records.
-                        if ($user->hasAnyRole([                           
-                            'Administrator',
-                            'Developer',
-                            'admin',
-                        ])) {
+                        if (
+                            $user->hasAnyRole([
+                                'Administrator',
+                                'Developer',
+                                'admin',
+                            ])
+                        ) {
                             return static::incentiveBreakdown($incentives);
                         }
 
@@ -812,7 +814,7 @@ class JobCardResource extends BaseResource
                             $myIncentive = collect($incentives)
                                 ->filter(
                                     fn($item) =>
-                                    (int) ($item['user_id'] ?? 0) === (int) $user->id
+                                        (int) ($item['user_id'] ?? 0) === (int) $user->id
                                 )
                                 ->values()
                                 ->all();
@@ -962,13 +964,9 @@ class JobCardResource extends BaseResource
                 //     ->toggleable(),
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Created At')
-                    ->dateTime('d M Y, h:i A')
                     ->sortable()
-                    ->toggleable(),
-                // Tables\Columns\TextColumn::make('updated_at')
-                //     ->label('Updated At')
-                //     ->dateTime('d M Y, h:i A')
-                //     ->toggleable(),
+                    ->dateTime()
+                    ->toggleable(),               
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('status')
@@ -994,9 +992,9 @@ class JobCardResource extends BaseResource
                     ])
                     ->query(
                         fn($query, array $data) =>
-                        $query
-                            ->when($data['from'], fn($q) => $q->whereDate('created_at', '>=', $data['from']))
-                            ->when($data['to'], fn($q) => $q->whereDate('created_at', '<=', $data['to']))
+                            $query
+                                ->when($data['from'], fn($q) => $q->whereDate('created_at', '>=', $data['from']))
+                                ->when($data['to'], fn($q) => $q->whereDate('created_at', '<=', $data['to']))
                     ),
             ])
             ->filtersLayout(Tables\Enums\FiltersLayout::AboveContentCollapsible)
@@ -1275,9 +1273,9 @@ class JobCardResource extends BaseResource
                                         ->label('Engineer Incentives')
                                         ->state(
                                             fn($record) =>
-                                            static::incentiveBreakdown(
-                                                $record->incentive_percentages ?? []
-                                            )
+                                                static::incentiveBreakdown(
+                                                    $record->incentive_percentages ?? []
+                                                )
                                         )
                                         ->columnSpanFull(),
                                 ]),
@@ -1330,7 +1328,7 @@ class JobCardResource extends BaseResource
 
                                 $complain = $record->complain;
 
-                                if (! $complain) {
+                                if (!$complain) {
                                     throw new \Exception('Related complaint not found.');
                                 }
 
@@ -1425,9 +1423,9 @@ class JobCardResource extends BaseResource
 
             return trim(
                 ($user?->name ?? 'Unknown') .
-                    ' | ' .
-                    number_format((float) ($row['percent'] ?? 0), 2) . '% | ₹' .
-                    number_format((float) ($row['amount'] ?? 0), 2)
+                ' | ' .
+                number_format((float) ($row['percent'] ?? 0), 2) . '% | ₹' .
+                number_format((float) ($row['amount'] ?? 0), 2)
             );
         })->implode(' ; ');
     }
@@ -1443,7 +1441,7 @@ class JobCardResource extends BaseResource
 
             return trim(
                 ($product?->name ?? 'Unknown Product') .
-                    ' | Qty: ' . (int) ($row['qty'] ?? 1)
+                ' | Qty: ' . (int) ($row['qty'] ?? 1)
             );
         })->implode(' ; ');
     }
@@ -1550,23 +1548,25 @@ class JobCardResource extends BaseResource
             ]);
         $user = Auth::user();
 
-        if (! $user) {
+        if (!$user) {
             return $query->whereRaw('1 = 0');
         }
 
         // Admin: All job cards
-        if ($user->hasAnyRole([
-            'Administrator',
-            'Developer',
-            'admin',
-        ])) {
+        if (
+            $user->hasAnyRole([
+                'Administrator',
+                'Developer',
+                'admin',
+            ])
+        ) {
             return $query;
         }
 
         // ONLY use multi_store_id from users table
         $storeIds = $user->multi_store_id ?? [];
 
-        if (! is_array($storeIds) || empty($storeIds)) {
+        if (!is_array($storeIds) || empty($storeIds)) {
             return $query->whereRaw('1 = 0');
         }
 
@@ -1574,22 +1574,26 @@ class JobCardResource extends BaseResource
         $userId = (int) $user->id;
 
         // Manager / Store Manager / Team Leader
-        if ($user->hasAnyRole([
-            'Manager',
-            'Store Manager',
-            'Team Leader',
-            'Team Lead',
-        ])) {
+        if (
+            $user->hasAnyRole([
+                'Manager',
+                'Store Manager',
+                'Team Leader',
+                'Team Lead',
+            ])
+        ) {
             return $query->whereHas('complain', function (Builder $q) use ($storeIds) {
                 $q->whereIn('store_id', $storeIds);
             });
         }
 
         // Engineer / Machine Men
-        if ($user->hasAnyRole([
-            'Engineer',
-            'Machine Men',
-        ])) {
+        if (
+            $user->hasAnyRole([
+                'Engineer',
+                'Machine Men',
+            ])
+        ) {
             return $query->whereHas('complain', function (Builder $q) use ($storeIds, $userId) {
                 $q->whereIn('store_id', $storeIds)
                     ->where(function (Builder $assignmentQuery) use ($userId) {

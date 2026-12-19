@@ -211,7 +211,7 @@ class AccountResource extends BaseResource
                     ->label('Active'),
 
                 Tables\Columns\TextColumn::make('created_at')
-                    ->dateTime('d M Y')
+                    ->dateTime()
                     ->sortable(),
             ])
             ->filters([])

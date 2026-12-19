@@ -300,7 +300,7 @@ class AttendanceReportResource extends BaseResource
                     ]),
 
                 Tables\Columns\TextColumn::make('created_at')
-                    ->dateTime('d M Y H:i')
+                    ->dateTime()
                     ->sortable()
                     ->toggleable(),
             ])
