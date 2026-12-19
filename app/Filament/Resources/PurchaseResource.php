@@ -1418,6 +1418,18 @@ class PurchaseResource extends BaseResource
                                 fn($r) => in_array($r->id, $stockedInIds)
                             );
 
+                            // Load vendor name + code from selected eligible invoices
+                            $vendorLabels = $eligible
+                                ->loadMissing('billable')
+                                ->pluck('billable')
+                                ->filter()
+                                ->unique('id')
+                                ->map(fn($vendor) => filled($vendor->code)
+                                    ? "{$vendor->name} [{$vendor->code}]"
+                                    : $vendor->name)
+                                ->values()
+                                ->implode(', ');
+
                             $totalPayable = $eligible->sum(function ($record) {
                                 $paid = (float) $record->payments()->where('status', 'completed')->sum('amount');
                                 return max(0, (float) $record->total_amount - $paid);
@@ -1435,6 +1447,13 @@ class PurchaseResource extends BaseResource
                                 ->implode("\n");
 
                             return [
+                                TextInput::make('selected_vendor')
+                                    ->label('Selected Vendor (Name & Code)')
+                                    ->default($vendorLabels ?: '-')
+                                    ->disabled()
+                                    ->dehydrated(false)
+                                    ->columnSpanFull(),
+
                                 Grid::make(2)->schema([
                                     TextInput::make('selected_count')
                                         ->label('Selected Unpaid Invoices (Stocked In)')
@@ -1506,7 +1525,6 @@ class PurchaseResource extends BaseResource
                                     ->placeholder('Optional note appended to narration')
                                     ->columnSpanFull(),
 
-                                // 👇 Add it right here (last item in the form array)
                                 Forms\Components\Checkbox::make('confirm_bulk_payment')
                                     ->label('I have verified the PCH, PON, and Vendor Invoice No. list above and confirm making this bulk payment.')
                                     ->accepted()
