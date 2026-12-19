@@ -1423,7 +1423,16 @@ class PurchaseResource extends BaseResource
                                 return max(0, (float) $record->total_amount - $paid);
                             });
 
-                            $purchaseNumbers = $eligible->pluck('number')->filter()->implode(', ');
+                            $purchaseLines = $eligible
+                                ->map(function ($record) {
+                                    $pch = $record->number ?: '-';
+                                    $pon = $record->purchase_order_to_purchase_invoice_no ?: '-';
+                                    $vendorInv = $record->place_of_supply ?: '-';
+
+                                    return "{$pch} | {$pon} | {$vendorInv}";
+                                })
+                                ->values()
+                                ->implode("\n");
 
                             return [
                                 Grid::make(2)->schema([
@@ -1442,9 +1451,9 @@ class PurchaseResource extends BaseResource
                                 ]),
 
                                 Textarea::make('purchase_numbers_preview')
-                                    ->label('Purchase Numbers Included')
-                                    ->default($purchaseNumbers ?: 'No eligible stocked-in unpaid purchase invoices selected.')
-                                    ->rows(2)
+                                    ->label('Invoices Included (PCH | PON | Vendor Invoice No.)')
+                                    ->default($purchaseLines ?: 'No eligible stocked-in unpaid purchase invoices selected.')
+                                    ->rows(max(3, min(10, $eligible->count() + 1)))
                                     ->disabled()
                                     ->columnSpanFull(),
 
@@ -1495,6 +1504,17 @@ class PurchaseResource extends BaseResource
                                 TextInput::make('notes')
                                     ->label('Additional Remarks (Optional)')
                                     ->placeholder('Optional note appended to narration')
+                                    ->columnSpanFull(),
+
+                                // 👇 Add it right here (last item in the form array)
+                                Forms\Components\Checkbox::make('confirm_bulk_payment')
+                                    ->label('I have verified the PCH, PON, and Vendor Invoice No. list above and confirm making this bulk payment.')
+                                    ->accepted()
+                                    ->required()
+                                    ->validationMessages([
+                                        'accepted' => 'Please confirm the invoice list before making payment.',
+                                        'required' => 'Please confirm the invoice list before making payment.',
+                                    ])
                                     ->columnSpanFull(),
                             ];
                         })
