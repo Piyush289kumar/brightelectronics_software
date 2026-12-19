@@ -189,6 +189,21 @@ class Payment extends Model
 
             $purchaseNo = $payment->invoice?->number ?? $payment->invoice_id;
 
+            $invoice = $payment->invoice ?? $payment->payable;
+
+            $pon = filled($invoice?->purchase_order_to_purchase_invoice_no)
+                ? $invoice->purchase_order_to_purchase_invoice_no
+                : '-';
+            $pch = filled($invoice?->number)
+                ? $invoice->number
+                : ($payment->invoice_id ?? '-');
+            $vendorNo = filled($invoice?->place_of_supply)
+                ? $invoice->place_of_supply
+                : '-';
+
+            $docLabel = "[{$pon}, {$pch}, {$vendorNo}]";
+            $extraNote = filled($payment->notes) ? " — {$payment->notes}" : '';
+
             Ledger::create([
                 'account_id' => $account->id,
                 'store_id' => $account->store_id,
@@ -199,7 +214,7 @@ class Payment extends Model
                 'payment_mode' => $payment->method,
                 'amount' => $payment->amount,
                 'reference' => $payment->reference_no,
-                'narration' => 'Purchase Payment for ' . $purchaseNo,
+                'narration' => "Purchase Payment for {$docLabel}{$extraNote}",
                 // Link this ledger entry to its original payment
                 'ledgerable_type' => Payment::class,
                 'ledgerable_id' => $payment->id,

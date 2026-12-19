@@ -1554,6 +1554,23 @@ class PurchaseResource extends BaseResource
                                 $action->halt();
                             }
 
+                            // 👇 Add this: Validate that all selected invoices belong to one vendor
+                            $vendorIds = $unpaidPurchases
+                                ->pluck('billable_id')
+                                ->unique()
+                                ->values();
+
+                            if ($vendorIds->count() !== 1 || !$vendorIds->first()) {
+                                Notification::make()
+                                    ->danger()
+                                    ->title('Multiple Vendors Selected')
+                                    ->body('Please select purchase invoices from the same vendor only.')
+                                    ->persistent()
+                                    ->send();
+
+                                $action->halt();
+                            }
+
                             // Validate Stock In for all selected unpaid purchase invoices
                             $stockedInIds = static::getStockedInPurchaseIds($unpaidPurchases);
 
@@ -1632,7 +1649,13 @@ class PurchaseResource extends BaseResource
                                     $invoice = $item['invoice'];
                                     $due = $item['due'];
 
-                                    $purchaseNumbers[] = $invoice->number;
+                                    $pon = filled($invoice->purchase_order_to_purchase_invoice_no)
+                                        ? $invoice->purchase_order_to_purchase_invoice_no
+                                        : '-';
+                                    $pch = filled($invoice->number) ? $invoice->number : '-';
+                                    $vendorNo = filled($invoice->place_of_supply) ? $invoice->place_of_supply : '-';
+
+                                    $purchaseNumbers[] = "[{$pon}, {$pch}, {$vendorNo}]";
 
                                     $payment = new Payment([
                                         'invoice_id' => $invoice->id,
@@ -1656,7 +1679,7 @@ class PurchaseResource extends BaseResource
                                 }
 
                                 // Build consolidated narration with all Purchase Numbers
-                                $numbersList = implode(', ', array_filter($purchaseNumbers));
+                                $numbersList = implode(' ', array_filter($purchaseNumbers));
                                 $extraNote = filled($data['notes'] ?? null) ? " — {$data['notes']}" : '';
                                 $narration = "Bulk Purchase Payment for {$numbersList}{$extraNote}";
 
