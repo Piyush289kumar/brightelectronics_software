@@ -58,19 +58,121 @@ class JobCardResource extends BaseResource
                             ->dehydrated(true),
 
 
+                        // Forms\Components\Select::make('status')
+                        //     ->label('Status')
+                        //     ->options(function ($record) {
+
+                        //         $user = auth()->user();
+
+                        //         $options = [
+                        //             'Pending' => 'Pending',
+                        //             'Complete' => 'Complete',
+                        //             'Return' => 'Return',
+                        //             'Out_for_delivery' => 'Out for Delivery',
+                        //             'Cancelled' => 'Cancelled',
+                        //         ];
+
+                        //         // Engineer + Machine Men + Management can see Delivered
+                        //         if (
+                        //             $user?->hasAnyRole([
+                        //                 'Administrator',
+                        //                 'Developer',
+                        //                 'admin',
+                        //                 'Manager',
+                        //                 'Store Manager',
+                        //                 'Team Leader',
+                        //                 'Team Lead',
+                        //                 'Engineer',
+                        //                 'Machine Men',
+                        //             ])
+                        //         ) {
+
+                        //             // Allow Delivered only when payment reconciliation is complete
+                        //             if ($record && $record->canBeDelivered()) {
+                        //                 $options['Delivered'] = 'Delivered';
+                        //             }
+
+                        //             // Keep Delivered visible if already delivered
+                        //             if ($record?->status === 'Delivered') {
+                        //                 $options['Delivered'] = 'Delivered';
+                        //             }
+                        //         }
+
+                        //         return $options;
+                        //     })
+                        //     ->default('Pending')
+                        //     ->required()
+
+                        //     // IMPORTANT: remove ->live()
+                        //     // ->live()
+
+                        //     ->disabled(function ($record) {
+
+                        //         $user = auth()->user();
+
+                        //         if (!$user) {
+                        //             return true;
+                        //         }
+
+                        //         // Admins / management can always edit
+                        //         if (
+                        //             $user->hasAnyRole([
+                        //                 'Administrator',
+                        //                 'Developer',
+                        //                 'admin',
+                        //                 'Manager',
+                        //                 'Store Manager',
+                        //                 'Team Leader',
+                        //                 'Team Lead',
+                        //             ])
+                        //         ) {
+                        //             return false;
+                        //         }
+
+                        //         // Engineer / Machine Men:
+                        //         // once Delivered, status becomes locked
+                        //         if (
+                        //             $user->hasAnyRole([
+                        //                 'Engineer',
+                        //                 'Machine Men',
+                        //             ])
+                        //         ) {
+                        //             return $record?->status === 'Delivered';
+                        //         }
+
+                        //         return true;
+                        //     }),
+
+
                         Forms\Components\Select::make('status')
                             ->label('Status')
                             ->options(function ($record) {
-
                                 $user = auth()->user();
 
                                 $options = [
                                     'Pending' => 'Pending',
                                     'Complete' => 'Complete',
-                                    'Return' => 'Return',
                                     'Out_for_delivery' => 'Out for Delivery',
                                     'Cancelled' => 'Cancelled',
                                 ];
+
+                                $canSeeReturn = $user?->hasAnyRole([
+                                    'Administrator',
+                                    'Developer',
+                                    'admin',
+                                    'Team Leader',
+                                    'Team Lead',
+                                ]) ?? false;
+
+                                // Show 'Return' ONLY for Admin / Team Leader when ALL issued stock is returned
+                                if ($canSeeReturn) {
+                                    if (
+                                        static::areAllIssuedStocksReturned($record)
+                                        || $record?->status === 'Return'
+                                    ) {
+                                        $options['Return'] = 'Return';
+                                    }
+                                }
 
                                 // Engineer + Machine Men + Management can see Delivered
                                 if (
@@ -86,7 +188,6 @@ class JobCardResource extends BaseResource
                                         'Machine Men',
                                     ])
                                 ) {
-
                                     // Allow Delivered only when payment reconciliation is complete
                                     if ($record && $record->canBeDelivered()) {
                                         $options['Delivered'] = 'Delivered';
@@ -100,48 +201,24 @@ class JobCardResource extends BaseResource
 
                                 return $options;
                             })
-                            ->default('Pending')
-                            ->required()
-
-                            // IMPORTANT: remove ->live()
-                            // ->live()
-
-                            ->disabled(function ($record) {
-
+                            ->helperText(function ($record) {
                                 $user = auth()->user();
+                                $isAdminOrTl = $user?->hasAnyRole([
+                                    'Administrator',
+                                    'Developer',
+                                    'admin',
+                                    'Team Leader',
+                                    'Team Lead',
+                                ]) ?? false;
 
-                                if (!$user) {
-                                    return true;
+                                if ($isAdminOrTl && $record && !static::areAllIssuedStocksReturned($record)) {
+                                    return 'To unlock "Return" status, first return all issued stock for this Job Card in Stock Out.';
                                 }
 
-                                // Admins / management can always edit
-                                if (
-                                    $user->hasAnyRole([
-                                        'Administrator',
-                                        'Developer',
-                                        'admin',
-                                        'Manager',
-                                        'Store Manager',
-                                        'Team Leader',
-                                        'Team Lead',
-                                    ])
-                                ) {
-                                    return false;
-                                }
-
-                                // Engineer / Machine Men:
-                                // once Delivered, status becomes locked
-                                if (
-                                    $user->hasAnyRole([
-                                        'Engineer',
-                                        'Machine Men',
-                                    ])
-                                ) {
-                                    return $record?->status === 'Delivered';
-                                }
-
-                                return true;
-                            }),
+                                return null;
+                            })
+                            ->default('Pending')
+                            ->required(),
 
 
                         Forms\Components\CheckboxList::make('check_list')
@@ -280,7 +357,7 @@ class JobCardResource extends BaseResource
                                                         $assigned = $complain?->assigned_engineers ?? [];
                                                     }
 
-                                                    return \App\Models\User::role(['Engineer', 'Machine Men'])
+                                                    return User::role(['Engineer', 'Machine Men'])
                                                         ->get()
                                                         ->sortByDesc(fn($u) => in_array($u->id, $assigned))
                                                         ->mapWithKeys(fn($u) => [
@@ -966,7 +1043,7 @@ class JobCardResource extends BaseResource
                     ->label('Created At')
                     ->sortable()
                     ->dateTime()
-                    ->toggleable(),               
+                    ->toggleable(),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('status')
@@ -1617,5 +1694,36 @@ class JobCardResource extends BaseResource
             'Team Leader',
             'Store Manager',
         ]);
+    }
+
+    protected static function areAllIssuedStocksReturned(?JobCard $record): bool
+    {
+        if (!$record) {
+            return true;
+        }
+
+        // Load all Stock Out issues for this Job Card
+        $issues = \App\Models\SiteInventoryIssue::with('items')
+            ->where('job_card_id', $record->id)
+            ->get();
+
+        // If no stock was ever issued to this Job Card, allow Return
+        if ($issues->isEmpty()) {
+            return true;
+        }
+
+        // Every issued item must have return_qty >= quantity
+        foreach ($issues as $issue) {
+            foreach ($issue->items as $item) {
+                $issuedQty = (float) ($item->quantity ?? 0);
+                $returnedQty = (float) ($item->return_qty ?? 0);
+
+                if ($returnedQty < $issuedQty) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 }
