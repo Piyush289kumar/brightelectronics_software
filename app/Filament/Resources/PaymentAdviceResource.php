@@ -186,7 +186,7 @@ class PaymentAdviceResource extends BaseResource
                 Tables\Columns\TextColumn::make('store.name')->label('Branch')->formatStateUsing(
                     fn($state, $record) => $record->store ? "{$record->store->name} ({$record->store->code})" : '-'
                 )->sortable()->toggleable(),
-                Tables\Columns\TextColumn::make("payment_advice_number")->label('Payment Advice Number')->searchable()->sortable()->toggleable(),
+                Tables\Columns\TextColumn::make("payment_advice_number")->label('Payment Advice Number')->searchable()->sortable()->toggleable()->copyable(),
                 Tables\Columns\TextColumn::make("vendor.name")->label('Vendor')->formatStateUsing(fn($state, $record) => $record->vendor ? "{$record->vendor->name} [{$record->vendor->code}]" : '-')->sortable()->toggleable(),
                 Tables\Columns\TextColumn::make("date")->label('Payment Date')->date('d-m-Y')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make("payment_advice_start_date")->label('Start Date')->date('d-m-Y')->searchable()->sortable()->toggleable(),
