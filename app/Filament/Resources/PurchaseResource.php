@@ -1404,6 +1404,88 @@ class PurchaseResource extends BaseResource
                         ->modalHeading('Bulk Purchase Invoice Payment')
                         ->modalDescription('Pay all selected unpaid purchase invoices in one transaction and record a single combined ledger entry.')
                         ->modalWidth('3xl')
+                        ->mountUsing(function (Forms\Form $form, BulkAction $action, ?Collection $records) {
+                            $records ??= collect();
+
+                            // 1. Check for unpaid purchase invoices
+                            $unpaidPurchases = $records->filter(
+                                fn($r) => $r->document_type === 'purchase'
+                                    && in_array($r->status, ['draft', 'pending', 'partial'])
+                            );
+
+                            if ($unpaidPurchases->isEmpty()) {
+                                Notification::make()
+                                    ->warning()
+                                    ->title('No Eligible Invoices')
+                                    ->body('Please select at least one unpaid (draft, pending, or partial) purchase invoice.')
+                                    ->send();
+
+                                $action->cancel();
+                                return;
+                            }
+
+                            // 2. Validate single branch
+                            $branchIds = $unpaidPurchases
+                                ->pluck('store_id')
+                                ->filter()
+                                ->unique()
+                                ->values();
+
+                            if ($branchIds->count() !== 1) {
+                                Notification::make()
+                                    ->danger()
+                                    ->title('Multiple Branches Selected')
+                                    ->body('Please select purchase invoices from the same branch only.')
+                                    ->persistent()
+                                    ->send();
+
+                                $action->cancel();
+                                return;
+                            }
+
+                            // 3. Validate single vendor
+                            $vendorIds = $unpaidPurchases
+                                ->pluck('billable_id')
+                                ->filter()
+                                ->unique()
+                                ->values();
+
+                            if ($vendorIds->count() !== 1) {
+                                Notification::make()
+                                    ->danger()
+                                    ->title('Multiple Vendors Selected')
+                                    ->body('Please select purchase invoices from the same vendor only.')
+                                    ->persistent()
+                                    ->send();
+
+                                $action->cancel();
+                                return;
+                            }
+
+                            // 4. Validate Stock In
+                            $stockedInIds = static::getStockedInPurchaseIds($unpaidPurchases);
+
+                            $missingStockIn = $unpaidPurchases->filter(
+                                fn($r) => !in_array($r->id, $stockedInIds)
+                            );
+
+                            if ($missingStockIn->isNotEmpty()) {
+                                $missingNumbers = $missingStockIn->pluck('number')->filter()->implode(', ');
+
+                                Notification::make()
+                                    ->danger()
+                                    ->title('Stock In Required Before Payment')
+                                    ->body("Complete Stock In first for: {$missingNumbers}")
+                                    ->persistent()
+                                    ->send();
+
+                                $action->cancel();
+                                return;
+                            }
+
+                            // ✅ Crucial: load default form values when validation passes
+                            $form->fill();
+                        })
                         ->form(function (?Collection $records) {
                             $records ??= collect();
 
