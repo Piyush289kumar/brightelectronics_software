@@ -242,9 +242,19 @@ class StoreInventoryInResource extends BaseResource
                                             ->pluck('purchase_order_to_purchase_invoice_no')
                                             ->toArray();
 
+                                        // Only PON numbers that already have a Purchase Invoice (PCH) with total_amount > 0
+                                        $eligiblePoNumbers = Invoice::query()
+                                            ->where('document_type', 'purchase')
+                                            ->where('total_amount', '>', 0)
+                                            ->whereNotNull('purchase_order_to_purchase_invoice_no')
+                                            ->pluck('purchase_order_to_purchase_invoice_no')
+                                            ->unique()
+                                            ->toArray();
+
                                         return Invoice::query()
                                             ->where('document_type', 'purchase_order')
                                             ->where('total_amount', '>', 0)
+                                            ->whereIn('number', $eligiblePoNumbers)
                                             ->whereNotIn('id', $usedIds)
                                             ->whereNotIn('number', $usedPoNumbersFromPch)
                                             ->latest('id')
@@ -285,6 +295,7 @@ class StoreInventoryInResource extends BaseResource
                                         $linkedPurchaseInvoice = Invoice::query()
                                             ->where('document_type', 'purchase')
                                             ->where('purchase_order_to_purchase_invoice_no', $purchase->number)
+                                            ->where('total_amount', '>', 0)
                                             ->latest('id')
                                             ->first();
 
@@ -380,7 +391,7 @@ class StoreInventoryInResource extends BaseResource
 
                                         $set('invoice_no', $vendorInvoiceNo);
                                         $set('vendor_id', $purchase->billable_id);
-                                        $set('invoice_date', $purchase->document_date);                                        
+                                        $set('invoice_date', $purchase->document_date);
                                         $set('grand_total', (float) ($purchase->total_amount ?? 0));
                                         $set('discount_amount', (float) ($purchase->discount_amount ?? 0));
                                         $set('tax_amount', (float) ($purchase->gst_amount ?? 0));

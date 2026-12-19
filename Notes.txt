@@ -30,3 +30,14 @@ Payment Advices -> in ledger and When advice is create for respected PON store a
 
 
 ALTER TABLE `payment_advices` ADD COLUMN `document_id` CHAR(36) NULL AFTER `payment_doc_no`;
+
+
+
+
+
+-- Load PON in Stock in only when PCH is created.
+
+
+
+Share : https://maps.app.goo.gl/q16TbmFrcqMxsM7A6
+Work : google.com/maps?q=23.1458554,79.8700274&z=17&hl=en
