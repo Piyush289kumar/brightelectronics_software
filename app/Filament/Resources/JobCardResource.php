@@ -877,6 +877,11 @@ class JobCardResource extends BaseResource
                 Tables\Columns\TextColumn::make('incentive_amount')
                     ->label('Engineer Incentive (₹)')
                     ->money('INR')
+                    ->visible(fn() => Auth::user()?->hasAnyRole([
+                        'Administrator',
+                        'Developer',
+                        'admin',
+                    ]) ?? false)
                     ->toggleable(),
 
                 Tables\Columns\TextColumn::make('bright_electronics_profit')
