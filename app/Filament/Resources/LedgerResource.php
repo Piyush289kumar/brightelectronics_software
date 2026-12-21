@@ -679,118 +679,267 @@ class LedgerResource extends BaseResource
                         }),
 
 
+                    // Tables\Actions\Action::make('convert_payment_advice')
+                    //     ->label('Convert to Payment Advice')
+                    //     ->icon('heroicon-o-document-plus')
+                    //     ->color('success')
+                    //     ->requiresConfirmation()
+                    //     ->modalHeading('Convert Individual Payment to Payment Advice')
+                    //     ->modalDescription('Create a Payment Advice for this verified purchase payment.')
+                    //     ->modalSubmitActionLabel('Create Payment Advice')
+
+                    //     // Show only for individual purchase payment Ledger entries.
+                    //     ->visible(
+                    //         fn(Ledger $record): bool =>
+                    //             $record->transaction_type === 'credit'
+                    //             && $record->is_reconciled
+                    //             && is_null($record->payment_advice_id)
+                    //             && $record->ledgerable_type === Payment::class
+                    //             && filled($record->ledgerable_id)
+                    //     )
+
+                    //     ->action(function (Ledger $record) {
+
+                    //         try {
+
+                    //             $advice = DB::transaction(function () use ($record) {
+
+                    //                 // Lock selected Ledger entry.
+                    //                 $ledger = Ledger::query()
+                    //                     ->lockForUpdate()
+                    //                     ->findOrFail($record->id);
+
+                    //                 if ($ledger->payment_advice_id) {
+                    //                     throw new \RuntimeException(
+                    //                         'This Ledger entry already has a Payment Advice.'
+                    //                     );
+                    //                 }
+
+                    //                 if (
+                    //                     !$ledger->is_reconciled
+                    //                     || $ledger->transaction_type !== 'credit'
+                    //                     || $ledger->ledgerable_type !== Payment::class
+                    //                 ) {
+                    //                     throw new \RuntimeException(
+                    //                         'This is not a verified individual purchase payment.'
+                    //                     );
+                    //                 }
+
+                    //                 // Get the exact Payment linked to this Ledger.
+                    //                 $payment = Payment::query()
+                    //                     ->whereKey($ledger->ledgerable_id)
+                    //                     ->where('payable_type', Invoice::class)
+                    //                     ->where('type', 'outgoing')
+                    //                     ->where('status', 'completed')
+                    //                     ->firstOrFail();
+
+                    //                 // Verify payment and Ledger details.
+                    //                 if (
+                    //                     (int) $payment->account_id !== (int) $ledger->account_id
+                    //                     || $payment->payment_date != $ledger->date
+                    //                     || abs((float) $payment->amount - (float) $ledger->amount) > 0.01
+                    //                 ) {
+                    //                     throw new \RuntimeException(
+                    //                         'Payment details do not match this Ledger entry.'
+                    //                     );
+                    //                 }
+
+                    //                 // Get the purchase order.
+                    //                 $po = Invoice::query()
+                    //                     ->whereKey($payment->payable_id)
+                    //                     ->where('document_type', 'purchase')
+                    //                     ->firstOrFail();
+
+                    //                 // Check whether this PO already has Payment Advice.
+                    //                 $alreadyUsed = PaymentAdviceItem::query()
+                    //                     ->where('purchase_order_id', $po->id)
+                    //                     ->exists();
+
+                    //                 if ($alreadyUsed) {
+                    //                     throw new \RuntimeException(
+                    //                         'This purchase order already has a Payment Advice.'
+                    //                     );
+                    //                 }
+
+                    //                 if (!$po->billable_id) {
+                    //                     throw new \RuntimeException(
+                    //                         'Vendor not found for this purchase order.'
+                    //                     );
+                    //                 }
+
+                    //                 // Create Payment Advice.
+                    //                 $advice = PaymentAdvice::create([
+                    //                     'store_id' => $ledger->store_id,
+                    //                     'vendor_id' => $po->billable_id,
+                    //                     'date' => $ledger->date,
+                    //                     'payment_advice_start_date' => $ledger->date,
+                    //                     'payment_advice_end_date' => $ledger->date,
+                    //                     'invoice_amount' => $payment->amount,
+                    //                 ]);
+
+                    //                 // Create one item for this purchase order.
+                    //                 PaymentAdviceItem::create([
+                    //                     'payment_advice_id' => $advice->id,
+                    //                     'purchase_order_id' => $po->id,
+                    //                     'invoice_id' => $po->id,
+                    //                     'invoice_no' => $po->place_of_supply
+                    //                         ?? $po->vendor?->state
+                    //                         ?? '',
+                    //                     'po_date' => $po->document_date,
+                    //                     'amount' => $payment->amount,
+                    //                     'payment_doc_no' => $payment->reference_no ?? '',
+                    //                 ]);
+
+                    //                 // Link this exact Ledger entry.
+                    //                 $ledger->update([
+                    //                     'payment_advice_id' => $advice->id,
+                    //                 ]);
+
+                    //                 return $advice;
+                    //             });
+
+                    //             Notification::make()
+                    //                 ->title('Payment Advice created successfully.')
+                    //                 ->body('Advice Number: ' . $advice->payment_advice_number)
+                    //                 ->success()
+                    //                 ->send();
+
+                    //         } catch (\Throwable $e) {
+
+                    //             report($e);
+
+                    //             Notification::make()
+                    //                 ->title('Payment Advice creation failed.')
+                    //                 ->body($e->getMessage())
+                    //                 ->danger()
+                    //                 ->send();
+                    //         }
+                    //     }),
+
+
+
                     Tables\Actions\Action::make('convert_payment_advice')
                         ->label('Convert to Payment Advice')
                         ->icon('heroicon-o-document-plus')
                         ->color('success')
                         ->requiresConfirmation()
-                        ->modalHeading('Convert Individual Payment to Payment Advice')
+                        ->modalHeading('Convert Payment to Payment Advice')
                         ->modalDescription('Create a Payment Advice for this verified purchase payment.')
                         ->modalSubmitActionLabel('Create Payment Advice')
-
-                        // Show only for individual purchase payment Ledger entries.
                         ->visible(
                             fn(Ledger $record): bool =>
                                 $record->transaction_type === 'credit'
                                 && $record->is_reconciled
                                 && is_null($record->payment_advice_id)
-                                && $record->ledgerable_type === Payment::class
-                                && filled($record->ledgerable_id)
+                                && (
+                                    ($record->ledgerable_type === Payment::class && filled($record->ledgerable_id))
+                                    || str_starts_with((string) $record->narration, 'Bulk Purchase Payment for')
+                                )
                         )
-
                         ->action(function (Ledger $record) {
-
                             try {
-
                                 $advice = DB::transaction(function () use ($record) {
-
-                                    // Lock selected Ledger entry.
                                     $ledger = Ledger::query()
                                         ->lockForUpdate()
                                         ->findOrFail($record->id);
 
                                     if ($ledger->payment_advice_id) {
-                                        throw new \RuntimeException(
-                                            'This Ledger entry already has a Payment Advice.'
-                                        );
+                                        throw new \RuntimeException('This Ledger entry already has a Payment Advice.');
                                     }
 
-                                    if (
-                                        !$ledger->is_reconciled
-                                        || $ledger->transaction_type !== 'credit'
-                                        || $ledger->ledgerable_type !== Payment::class
-                                    ) {
-                                        throw new \RuntimeException(
-                                            'This is not a verified individual purchase payment.'
-                                        );
+                                    if (!$ledger->is_reconciled || $ledger->transaction_type !== 'credit') {
+                                        throw new \RuntimeException('This is not a verified credit ledger entry.');
                                     }
 
-                                    // Get the exact Payment linked to this Ledger.
-                                    $payment = Payment::query()
-                                        ->whereKey($ledger->ledgerable_id)
-                                        ->where('payable_type', Invoice::class)
-                                        ->where('type', 'outgoing')
-                                        ->where('status', 'completed')
-                                        ->firstOrFail();
+                                    $ledgerDate = \Illuminate\Support\Carbon::parse($ledger->date)->toDateString();
 
-                                    // Verify payment and Ledger details.
-                                    if (
-                                        (int) $payment->account_id !== (int) $ledger->account_id
-                                        || $payment->payment_date != $ledger->date
-                                        || abs((float) $payment->amount - (float) $ledger->amount) > 0.01
-                                    ) {
-                                        throw new \RuntimeException(
-                                            'Payment details do not match this Ledger entry.'
-                                        );
+                                    // 1. Collect matching Payments (Single OR Bulk)
+                                    if ($ledger->ledgerable_type === Payment::class && filled($ledger->ledgerable_id)) {
+                                        $payments = Payment::query()
+                                            ->whereKey($ledger->ledgerable_id)
+                                            ->where('payable_type', Invoice::class)
+                                            ->where('type', 'outgoing')
+                                            ->where('status', 'completed')
+                                            ->get();
+                                    } else {
+                                        // Parse PCH numbers from narration: "[PON, PCH, VendorNo]"
+                                        preg_match_all('/\[[^,]+,\s*([^,\]]+),/', (string) $ledger->narration, $matches);
+                                        $pchNumbers = array_values(array_filter(array_map('trim', $matches[1] ?? []), fn($n) => $n !== '-'));
+
+                                        if (empty($pchNumbers)) {
+                                            throw new \RuntimeException('No purchase invoice numbers found in this ledger narration.');
+                                        }
+
+                                        $invoiceIds = Invoice::query()
+                                            ->where('document_type', 'purchase')
+                                            ->whereIn('number', $pchNumbers)
+                                            ->pluck('id');
+
+                                        $payments = Payment::query()
+                                            ->where('payable_type', Invoice::class)
+                                            ->whereIn('payable_id', $invoiceIds)
+                                            ->where('account_id', $ledger->account_id)
+                                            ->whereDate('payment_date', $ledgerDate)
+                                            ->where('type', 'outgoing')
+                                            ->where('status', 'completed')
+                                            ->get();
                                     }
 
-                                    // Get the purchase order.
-                                    $po = Invoice::query()
-                                        ->whereKey($payment->payable_id)
+                                    if ($payments->isEmpty()) {
+                                        throw new \RuntimeException('No matching completed purchase payments found for this Ledger entry.');
+                                    }
+
+                                    $firstPo = Invoice::query()
+                                        ->whereKey($payments->first()->payable_id)
                                         ->where('document_type', 'purchase')
                                         ->firstOrFail();
 
-                                    // Check whether this PO already has Payment Advice.
-                                    $alreadyUsed = PaymentAdviceItem::query()
-                                        ->where('purchase_order_id', $po->id)
-                                        ->exists();
-
-                                    if ($alreadyUsed) {
-                                        throw new \RuntimeException(
-                                            'This purchase order already has a Payment Advice.'
-                                        );
+                                    if (!$firstPo->billable_id) {
+                                        throw new \RuntimeException('Vendor not found for this purchase invoice.');
                                     }
 
-                                    if (!$po->billable_id) {
-                                        throw new \RuntimeException(
-                                            'Vendor not found for this purchase order.'
-                                        );
+                                    // Verify total matches Ledger amount
+                                    $totalPaymentAmount = round((float) $payments->sum('amount'), 2);
+                                    if (abs($totalPaymentAmount - (float) $ledger->amount) > 0.01) {
+                                        throw new \RuntimeException('Payment details do not match this Ledger entry amount.');
                                     }
 
-                                    // Create Payment Advice.
+                                    // Create Payment Advice
                                     $advice = PaymentAdvice::create([
                                         'store_id' => $ledger->store_id,
-                                        'vendor_id' => $po->billable_id,
-                                        'date' => $ledger->date,
-                                        'payment_advice_start_date' => $ledger->date,
-                                        'payment_advice_end_date' => $ledger->date,
-                                        'invoice_amount' => $payment->amount,
+                                        'vendor_id' => $firstPo->billable_id,
+                                        'date' => $ledgerDate,
+                                        'payment_advice_start_date' => $ledgerDate,
+                                        'payment_advice_end_date' => $ledgerDate,
+                                        'invoice_amount' => $totalPaymentAmount,
                                     ]);
 
-                                    // Create one item for this purchase order.
-                                    PaymentAdviceItem::create([
-                                        'payment_advice_id' => $advice->id,
-                                        'purchase_order_id' => $po->id,
-                                        'invoice_id' => $po->id,
-                                        'invoice_no' => $po->place_of_supply
-                                            ?? $po->vendor?->state
-                                            ?? '',
-                                        'po_date' => $po->document_date,
-                                        'amount' => $payment->amount,
-                                        'payment_doc_no' => $payment->reference_no ?? '',
-                                    ]);
+                                    // Create items for each purchase invoice
+                                    foreach ($payments as $payment) {
+                                        $po = Invoice::query()
+                                            ->whereKey($payment->payable_id)
+                                            ->where('document_type', 'purchase')
+                                            ->firstOrFail();
 
-                                    // Link this exact Ledger entry.
+                                        $alreadyUsed = PaymentAdviceItem::query()
+                                            ->where('purchase_order_id', $po->id)
+                                            ->exists();
+
+                                        if ($alreadyUsed) {
+                                            throw new \RuntimeException("Purchase invoice {$po->number} already has a Payment Advice.");
+                                        }
+
+                                        PaymentAdviceItem::create([
+                                            'payment_advice_id' => $advice->id,
+                                            'purchase_order_id' => $po->id,
+                                            'invoice_id' => $po->id,
+                                            'invoice_no' => $po->place_of_supply ?? $po->vendor?->state ?? '',
+                                            'po_date' => $po->document_date,
+                                            'amount' => $payment->amount,
+                                            'payment_doc_no' => $payment->reference_no ?? $ledger->reference ?? '',
+                                        ]);
+                                    }
+
                                     $ledger->update([
                                         'payment_advice_id' => $advice->id,
                                     ]);
@@ -805,7 +954,6 @@ class LedgerResource extends BaseResource
                                     ->send();
 
                             } catch (\Throwable $e) {
-
                                 report($e);
 
                                 Notification::make()
@@ -815,42 +963,6 @@ class LedgerResource extends BaseResource
                                     ->send();
                             }
                         }),
-
-
-                    // Tables\Actions\Action::make('verify_transfer')
-                    //     ->label('Verify & Complete')
-                    //     ->icon('heroicon-o-check-badge')
-                    //     ->color('success')
-                    //     ->requiresConfirmation()
-                    //     ->modalHeading('Verify Transaction & Update Balances')
-                    //     ->modalDescription(fn(Ledger $record) => $record->transfer_group_id
-                    //         ? 'This will verify BOTH sides of this account transfer and update both account balances immediately.'
-                    //         : 'This will mark the ledger entry as reconciled and update the account balance.')
-                    //     ->visible(
-                    //         fn(Ledger $record): bool => !$record->is_reconciled
-                    //             && auth()->user()->hasAnyRole(['Administrator', 'Developer', 'admin'])
-                    //     )
-                    //     ->action(function (Ledger $record): void {
-                    //         DB::transaction(function () use ($record) {
-                    //             if ($record->transfer_group_id) {
-                    //                 $entries = Ledger::where('transfer_group_id', $record->transfer_group_id)
-                    //                     ->where('is_reconciled', false)
-                    //                     ->get();
-
-                    //                 foreach ($entries as $entry) {
-                    //                     $entry->update(['is_reconciled' => true]);
-                    //                 }
-                    //             } else {
-                    //                 $record->update(['is_reconciled' => true]);
-                    //             }
-                    //         });
-
-                    //         Notification::make()
-                    //             ->title('Transaction Verified')
-                    //             ->body('Account balances have been updated.')
-                    //             ->success()
-                    //             ->send();
-                    //     }),
                     Tables\Actions\DeleteAction::make()
                         ->disabled(function ($record) {
                             $user = auth()->user();
