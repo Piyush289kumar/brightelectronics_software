@@ -42,37 +42,41 @@ class StoreTargetResource extends BaseResource
     {
         return $form->schema([
             Forms\Components\Select::make('store_id')
+                ->label('Branch')
                 ->relationship(
                     name: 'store',
-                    titleAttribute: 'code',
+                    titleAttribute: 'name',
                     modifyQueryUsing: function (Builder $query) {
                         $user = Auth::user();
-                        if (! $user) {
+
+                        if (!$user) {
                             return $query->whereRaw('1 = 0');
                         }
-                        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
-                            return $query;
-                        }
-                        $storeIds = $user->multi_store_id ?? [];
 
-                        return $query->whereIn('id', is_array($storeIds) ? $storeIds : []);
+                        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                            return $query->orderBy('name');
+                        }
+
+                        $storeIds = is_array($user->multi_store_id)
+                            ? array_map('intval', $user->multi_store_id)
+                            : [];
+
+                        if (empty($storeIds)) {
+                            return $query->whereRaw('1 = 0');
+                        }
+
+                        return $query->whereIn('id', $storeIds)->orderBy('name');
                     }
                 )
+                ->getOptionLabelFromRecordUsing(
+                    fn($record) => "{$record->name} ({$record->code})"
+                )
+                ->searchable(['name', 'code'])
                 ->preload()
                 ->required()
-                ->label('Branch')
-                ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->first())
+                ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->map(fn($id) => (int) $id)->first())
                 ->live()
-                ->afterStateUpdated(fn(callable $set) => $set('assigned_engineers', []))
-                ->dehydrated(true)
-                ->options(
-                    fn() => Store::query()
-                        ->get()
-                        ->mapWithKeys(fn($store) => [
-                            $store->id => "{$store->name} ({$store->code})",
-                        ])
-                        ->toArray()
-                ),
+                ->dehydrated(true),
 
 
             TextInput::make('year')
@@ -196,11 +200,11 @@ class StoreTargetResource extends BaseResource
                     ])
                     ->query(
                         fn($query, $data) =>
-                        $query->when(
-                            $data['value'],
-                            fn($q, $month) =>
-                            $q->where('month', $month)
-                        )
+                            $query->when(
+                                $data['value'],
+                                fn($q, $month) =>
+                                    $q->where('month', $month)
+                            )
                     ),
 
                 Tables\Filters\SelectFilter::make('year')
@@ -211,11 +215,11 @@ class StoreTargetResource extends BaseResource
                     )
                     ->query(
                         fn($query, $data) =>
-                        $query->when(
-                            $data['value'],
-                            fn($q, $year) =>
-                            $q->where('year', $year)
-                        )
+                            $query->when(
+                                $data['value'],
+                                fn($q, $year) =>
+                                    $q->where('year', $year)
+                            )
                     ),
             ])
             ->actions([
@@ -238,7 +242,7 @@ class StoreTargetResource extends BaseResource
                         }
                     })->visible(
                         fn(StoreTarget $record) =>
-                        !$record->distributed &&
+                            !$record->distributed &&
                             auth()->user()->hasRole([
                                 'Administrator',
                                 'Developer',
@@ -253,6 +257,30 @@ class StoreTargetResource extends BaseResource
             ->bulkActions([
                 Tables\Actions\DeleteBulkAction::make(),
             ]);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = Auth::user();
+
+        if (!$user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+            return $query;
+        }
+
+        $storeIds = is_array($user->multi_store_id)
+            ? array_map('intval', $user->multi_store_id)
+            : [];
+
+        if (empty($storeIds)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereIn('store_id', $storeIds);
     }
 
     public static function getPages(): array

@@ -53,10 +53,15 @@ class PurchaseResource extends BaseResource
         return "{$action}_purchase";
     }
 
-    // 🔹 Show badge count (only invoices where document_type = 'invoice')
+    // // 🔹 Show badge count (only invoices where document_type = 'invoice')
+    // public static function getNavigationBadge(): ?string
+    // {
+    //     return static::getModel()::where('document_type', 'purchase')->count();
+    // }
+
     public static function getNavigationBadge(): ?string
     {
-        return static::getModel()::where('document_type', 'purchase')->count();
+        return (string) static::getEloquentQuery()->count();
     }
     // 🔹 Badge color (always primary in your case)
     public static function getNavigationBadgeColor(): ?string
@@ -73,12 +78,52 @@ class PurchaseResource extends BaseResource
                 Grid::make(12)
                     ->schema([
 
+                        // Select::make('store_id')
+                        //     ->label('Branch')
+                        //     ->relationship(
+                        //         name: 'store',
+                        //         titleAttribute: 'name',
+                        //         modifyQueryUsing: function (Builder $query, callable $get) {
+                        //             $user = Auth::user();
+
+                        //             if (!$user) {
+                        //                 return $query->whereRaw('1 = 0');
+                        //             }
+
+                        //             if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                        //                 return $query->orderBy('name');
+                        //             }
+
+                        //             $storeIds = is_array($user->multi_store_id) ? $user->multi_store_id : [];
+                        //             $selectedStoreId = $get('store_id');
+
+                        //             return $query
+                        //                 ->where(function (Builder $q) use ($storeIds, $selectedStoreId) {
+                        //                     $q->whereIn('id', $storeIds);
+
+                        //                     if ($selectedStoreId) {
+                        //                         $q->orWhere('id', $selectedStoreId);
+                        //                     }
+                        //                 })
+                        //                 ->orderBy('name');
+                        //         }
+                        //     )
+                        //     ->getOptionLabelFromRecordUsing(
+                        //         fn($record) => "{$record->name} [{$record->code}]"
+                        //     )
+                        //     ->searchable(['name', 'code'])
+                        //     ->preload()
+                        //     ->live()
+                        //     ->required()
+                        //     ->columnSpan(4),
+
+
                         Select::make('store_id')
                             ->label('Branch')
                             ->relationship(
                                 name: 'store',
                                 titleAttribute: 'name',
-                                modifyQueryUsing: function (Builder $query, callable $get) {
+                                modifyQueryUsing: function (Builder $query) {
                                     $user = Auth::user();
 
                                     if (!$user) {
@@ -89,18 +134,15 @@ class PurchaseResource extends BaseResource
                                         return $query->orderBy('name');
                                     }
 
-                                    $storeIds = is_array($user->multi_store_id) ? $user->multi_store_id : [];
-                                    $selectedStoreId = $get('store_id');
+                                    $storeIds = is_array($user->multi_store_id)
+                                        ? array_map('intval', $user->multi_store_id)
+                                        : [];
 
-                                    return $query
-                                        ->where(function (Builder $q) use ($storeIds, $selectedStoreId) {
-                                            $q->whereIn('id', $storeIds);
+                                    if (empty($storeIds)) {
+                                        return $query->whereRaw('1 = 0');
+                                    }
 
-                                            if ($selectedStoreId) {
-                                                $q->orWhere('id', $selectedStoreId);
-                                            }
-                                        })
-                                        ->orderBy('name');
+                                    return $query->whereIn('id', $storeIds)->orderBy('name');
                                 }
                             )
                             ->getOptionLabelFromRecordUsing(
@@ -108,6 +150,7 @@ class PurchaseResource extends BaseResource
                             )
                             ->searchable(['name', 'code'])
                             ->preload()
+                            ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->map(fn($id) => (int) $id)->first())
                             ->live()
                             ->required()
                             ->columnSpan(4),
@@ -295,19 +338,120 @@ class PurchaseResource extends BaseResource
                         //     }),
 
 
+                        // Select::make('purchase_order_id')
+                        //     ->label('Load from Purchase Order')
+                        //     ->options(function () {
+                        //         $usedPoNumbers = Invoice::query()
+                        //             ->where('document_type', 'purchase')
+                        //             ->whereNotNull('purchase_order_to_purchase_invoice_no')
+                        //             ->pluck('purchase_order_to_purchase_invoice_no')
+                        //             ->toArray();
+
+                        //         return Invoice::query()
+                        //             ->with('store')
+                        //             ->where('document_type', 'purchase_order')
+                        //             ->whereNotIn('number', $usedPoNumbers)
+                        //             ->latest('id')
+                        //             ->get()
+                        //             ->mapWithKeys(fn($po) => [
+                        //                 $po->id => $po->store
+                        //                     ? "{$po->number} — {$po->store->name} [{$po->store->code}]"
+                        //                     : $po->number,
+                        //             ]);
+                        //     })
+                        //     ->searchable()
+                        //     ->live()
+                        //     ->afterStateUpdated(function ($state, callable $set, callable $get) {
+                        //         if (!$state) {
+                        //             $set('purchase_order_to_purchase_invoice_no', null);
+                        //             $set('billable_id', null);
+                        //             $set('gst_type', 'inclusive');
+                        //             $set('items', []);
+                        //             $set('taxable_value', 0);
+                        //             $set('discount_amount', 0);
+                        //             $set('gst_amount', 0);
+                        //             $set('total_amount', 0);
+
+                        //             return;
+                        //         }
+
+                        //         $po = Invoice::with('items')
+                        //             ->where('document_type', 'purchase_order')
+                        //             ->find($state);
+
+                        //         if (!$po) {
+                        //             return;
+                        //         }
+
+                        //         // 1. Purchase Order reference & Branch from PO
+                        //         $set('purchase_order_to_purchase_invoice_no', $po->number);
+                        //         $set('store_id', $po->store_id ? (int) $po->store_id : null);
+
+                        //         // 2. Vendor
+                        //         $set('billable_type', $po->billable_type);
+                        //         $set('billable_id', $po->billable_id);
+
+                        //         // 3. Copy dates
+                        //         $set('document_date', $po->document_date);
+                        //         $set('due_date', $po->due_date);
+
+                        //         // 4. Copy original GST type
+                        //         $set('gst_type', $po->gst_type ?? 'inclusive');
+
+                        //         // 5. Copy PO items
+                        //         $items = $po->items->map(fn($item) => [
+                        //             'product_id' => $item->product_id,
+                        //             'quantity' => $item->quantity,
+                        //             'unit_price' => $item->unit_price,
+                        //             'discount' => $item->discount ?? 0,
+                        //             'discount_amount_per_item' => $item->discount_amount_per_item ?? 0,
+                        //             'gst_rate' => $item->gst_rate ?? 0,
+                        //             'gst_amount' => $item->gst_amount ?? 0,
+                        //             'total_amount' => $item->total_amount ?? 0,
+                        //         ])->values()->toArray();
+
+                        //         $set('items', $items);
+
+                        //         // 6. Recalculate totals
+                        //         PurchaseResource::recalculateInvoiceTotals($set, $get);
+
+                        //         // 7. Notes
+                        //         $set('notes', 'Converted from Purchase Order: ' . $po->number);
+                        //     }),
+
+
                         Select::make('purchase_order_id')
                             ->label('Load from Purchase Order')
                             ->options(function () {
+                                $user = Auth::user();
+                                if (!$user) {
+                                    return [];
+                                }
+
                                 $usedPoNumbers = Invoice::query()
                                     ->where('document_type', 'purchase')
                                     ->whereNotNull('purchase_order_to_purchase_invoice_no')
                                     ->pluck('purchase_order_to_purchase_invoice_no')
                                     ->toArray();
 
-                                return Invoice::query()
+                                $query = Invoice::query()
                                     ->with('store')
                                     ->where('document_type', 'purchase_order')
-                                    ->whereNotIn('number', $usedPoNumbers)
+                                    ->whereNotIn('number', $usedPoNumbers);
+
+                                if (!$user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                    $storeIds = is_array($user->multi_store_id)
+                                        ? array_map('intval', $user->multi_store_id)
+                                        : [];
+
+                                    if (empty($storeIds)) {
+                                        return [];
+                                    }
+
+                                    $query->whereIn('store_id', $storeIds);
+                                }
+
+                                return $query
                                     ->latest('id')
                                     ->get()
                                     ->mapWithKeys(fn($po) => [
@@ -315,118 +459,7 @@ class PurchaseResource extends BaseResource
                                             ? "{$po->number} — {$po->store->name} [{$po->store->code}]"
                                             : $po->number,
                                     ]);
-                            })
-                            ->searchable()
-                            ->live()
-                            ->afterStateUpdated(function ($state, callable $set, callable $get) {
-                                if (!$state) {
-                                    $set('purchase_order_to_purchase_invoice_no', null);
-                                    $set('billable_id', null);
-                                    $set('gst_type', 'inclusive');
-                                    $set('items', []);
-                                    $set('taxable_value', 0);
-                                    $set('discount_amount', 0);
-                                    $set('gst_amount', 0);
-                                    $set('total_amount', 0);
-
-                                    return;
-                                }
-
-                                $po = Invoice::with('items')
-                                    ->where('document_type', 'purchase_order')
-                                    ->find($state);
-
-                                if (!$po) {
-                                    return;
-                                }
-
-                                // 1. Purchase Order reference & Branch from PO
-                                $set('purchase_order_to_purchase_invoice_no', $po->number);
-                                $set('store_id', $po->store_id ? (int) $po->store_id : null);
-
-                                // 2. Vendor
-                                $set('billable_type', $po->billable_type);
-                                $set('billable_id', $po->billable_id);
-
-                                // 3. Copy dates
-                                $set('document_date', $po->document_date);
-                                $set('due_date', $po->due_date);
-
-                                // 4. Copy original GST type
-                                $set('gst_type', $po->gst_type ?? 'inclusive');
-
-                                // 5. Copy PO items
-                                $items = $po->items->map(fn($item) => [
-                                    'product_id' => $item->product_id,
-                                    'quantity' => $item->quantity,
-                                    'unit_price' => $item->unit_price,
-                                    'discount' => $item->discount ?? 0,
-                                    'discount_amount_per_item' => $item->discount_amount_per_item ?? 0,
-                                    'gst_rate' => $item->gst_rate ?? 0,
-                                    'gst_amount' => $item->gst_amount ?? 0,
-                                    'total_amount' => $item->total_amount ?? 0,
-                                ])->values()->toArray();
-
-                                $set('items', $items);
-
-                                // 6. Recalculate totals
-                                PurchaseResource::recalculateInvoiceTotals($set, $get);
-
-                                // 7. Notes
-                                $set('notes', 'Converted from Purchase Order: ' . $po->number);
                             }),
-
-
-                        // ->afterStateUpdated(function ($state, callable $set, callable $get) {
-
-                        //     if (!$state) {
-                        //         return;
-                        //     }
-
-                        //     $po = Invoice::with('items')->find($state);
-
-                        //     if (!$po) {
-                        //         return;
-                        //     }
-
-                        //     // ✅ 1️⃣ Save purchase order number
-                        //     $set('purchase_order_to_purchase_invoice_no', $po->number);
-
-                        //     /*
-                        //     |--------------------------------------------------------------------------
-                        //     | 2️⃣ Auto-fill Vendor
-                        //     |--------------------------------------------------------------------------
-                        //     */
-                        //     if ($po->billable_type && $po->billable_id) {
-                        //         $set('billable_type', $po->billable_type);
-                        //         $set('billable_id', $po->billable_id);
-                        //     }
-
-                        //     /*
-                        //     |--------------------------------------------------------------------------
-                        //     | 3️⃣ Copy PO Items
-                        //     |--------------------------------------------------------------------------
-                        //     */
-                        //     $items = $po->items->map(fn($item) => [
-                        //         'product_id' => $item->product_id,
-                        //         'quantity' => $item->quantity,
-                        //         'unit_price' => $item->unit_price,
-                        //         'discount' => $item->discount ?? 0,
-                        //         'discount_amount_per_item' => 0,
-                        //         'gst_rate' => $item->gst_rate ?? 0,
-                        //         'gst_amount' => 0,
-                        //         'total_amount' => 0,
-                        //     ])->toArray();
-
-                        //     $set('items', $items);
-
-                        //     /*
-                        //     |--------------------------------------------------------------------------
-                        //     | 4️⃣ Recalculate Totals
-                        //     |--------------------------------------------------------------------------
-                        //     */
-                        //     \App\Filament\Resources\InvoiceResource::recalculateInvoiceTotals($set, $get);
-                        // }),
 
                         Forms\Components\ToggleButtons::make('gst_type')
                             ->label('GST Type')
@@ -768,19 +801,45 @@ class PurchaseResource extends BaseResource
         ]);
     }
 
+    // public static function getEloquentQuery(): Builder
+    // {
+    //     $user = Auth::user();
+
+    //     $query = parent::getEloquentQuery()
+    //         ->where('document_type', 'purchase'); // Show only 'invoice' documents
+
+    //     // ✅ Restrict visibility for non-admin users
+    //     if (!$user->hasRole(['Administrator', 'Developer', 'admin']) && $user->email !== 'vipprow@gmail.com') {
+    //         $query->where('created_by', $user->id);
+    //     }
+
+    //     return $query;
+    // }
+
     public static function getEloquentQuery(): Builder
     {
         $user = Auth::user();
 
         $query = parent::getEloquentQuery()
-            ->where('document_type', 'purchase'); // Show only 'invoice' documents
+            ->where('document_type', 'purchase');
 
-        // ✅ Restrict visibility for non-admin users
-        if (!$user->hasRole(['Administrator', 'Developer', 'admin']) && $user->email !== 'vipprow@gmail.com') {
-            $query->where('created_by', $user->id);
+        if (!$user) {
+            return $query->whereRaw('1 = 0');
         }
 
-        return $query;
+        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+            return $query;
+        }
+
+        $storeIds = is_array($user->multi_store_id)
+            ? array_map('intval', $user->multi_store_id)
+            : [];
+
+        if (empty($storeIds)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereIn('store_id', $storeIds);
     }
     public static function table(Table $table): Table
     {
