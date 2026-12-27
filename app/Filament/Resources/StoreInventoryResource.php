@@ -38,39 +38,43 @@ class StoreInventoryResource extends BaseResource
         return $form
             ->schema([
 
-
                 Forms\Components\Select::make('store_id')
+                    ->label('Branch')
                     ->relationship(
                         name: 'store',
-                        titleAttribute: 'code',
+                        titleAttribute: 'name',
                         modifyQueryUsing: function (Builder $query) {
                             $user = Auth::user();
-                            if (! $user) {
+
+                            if (!$user) {
                                 return $query->whereRaw('1 = 0');
                             }
-                            if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
-                                return $query;
-                            }
-                            $storeIds = $user->multi_store_id ?? [];
 
-                            return $query->whereIn('id', is_array($storeIds) ? $storeIds : []);
+                            if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                return $query->orderBy('name');
+                            }
+
+                            $storeIds = is_array($user->multi_store_id)
+                                ? array_map('intval', $user->multi_store_id)
+                                : [];
+
+                            if (empty($storeIds)) {
+                                return $query->whereRaw('1 = 0');
+                            }
+
+                            return $query->whereIn('id', $storeIds)->orderBy('name');
                         }
                     )
+                    ->getOptionLabelFromRecordUsing(
+                        fn($record) => "{$record->name} ({$record->code})"
+                    )
+                    ->searchable(['name', 'code'])
                     ->preload()
                     ->required()
-                    ->label('Branch')
-                    ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->first())
+                    ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->map(fn($id) => (int) $id)->first())
                     ->live()
-                    ->afterStateUpdated(fn(callable $set) => $set('assigned_engineers', []))
-                    ->dehydrated(true)
-                    ->options(
-                        fn() => Store::query()
-                            ->get()
-                            ->mapWithKeys(fn($store) => [
-                                $store->id => "{$store->name} ({$store->code})",
-                            ])
-                            ->toArray()
-                    ),
+                    ->afterStateUpdated(fn(callable $set) => $set('product_id', null))
+                    ->dehydrated(true),
 
                 Forms\Components\Select::make('product_id')
                     ->label('Spare Parts')
@@ -184,8 +188,30 @@ class StoreInventoryResource extends BaseResource
             ])->defaultSort('created_at', 'desc')
             ->filters([
                 SelectFilter::make('store_id')
-                    ->relationship('store', 'name')
-                    ->label('Filter by Store'),
+                    ->label('Filter by Store')
+                    ->relationship(
+                        name: 'store',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: function (Builder $query) {
+                            $user = Auth::user();
+
+                            if (!$user) {
+                                return $query->whereRaw('1 = 0');
+                            }
+
+                            if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                return $query->orderBy('name');
+                            }
+
+                            $storeIds = is_array($user->multi_store_id)
+                                ? array_map('intval', $user->multi_store_id)
+                                : [];
+
+                            return empty($storeIds)
+                                ? $query->whereRaw('1 = 0')
+                                : $query->whereIn('id', $storeIds)->orderBy('name');
+                        }
+                    ),
             ])
             ->defaultSort('store.name')
             ->actions([
@@ -204,6 +230,30 @@ class StoreInventoryResource extends BaseResource
         return [
             //
         ];
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = Auth::user();
+
+        if (!$user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+            return $query;
+        }
+
+        $storeIds = is_array($user->multi_store_id)
+            ? array_map('intval', $user->multi_store_id)
+            : [];
+
+        if (empty($storeIds)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereIn('store_id', $storeIds);
     }
 
     public static function getPages(): array
