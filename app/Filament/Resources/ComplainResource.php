@@ -35,38 +35,77 @@ class ComplainResource extends BaseResource
                 ->schema([
                     Grid::make(4)->schema([
 
+                        // Forms\Components\Select::make('store_id')
+                        //     ->relationship(
+                        //         name: 'store',
+                        //         titleAttribute: 'code',
+                        //         modifyQueryUsing: function (Builder $query) {
+                        //             $user = Auth::user();
+                        //             if (! $user) {
+                        //                 return $query->whereRaw('1 = 0');
+                        //             }
+                        //             if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                        //                 return $query;
+                        //             }
+                        //             $storeIds = $user->multi_store_id ?? [];
+
+                        //             return $query->whereIn('id', is_array($storeIds) ? $storeIds : []);
+                        //         }
+                        //     )
+                        //     ->preload()
+                        //     ->required()
+                        //     ->label('Branch')
+                        //     ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->first())
+                        //     ->live()
+                        //     ->afterStateUpdated(fn(callable $set) => $set('assigned_engineers', []))
+                        //     ->dehydrated(true)
+                        //     ->options(
+                        //         fn() => Store::query()
+                        //             ->get()
+                        //             ->mapWithKeys(fn($store) => [
+                        //                 $store->id => "{$store->name} ({$store->code})",
+                        //             ])
+                        //             ->toArray()
+                        //     ),
+
+
                         Forms\Components\Select::make('store_id')
+                            ->label('Branch')
                             ->relationship(
                                 name: 'store',
-                                titleAttribute: 'code',
+                                titleAttribute: 'name',
                                 modifyQueryUsing: function (Builder $query) {
                                     $user = Auth::user();
-                                    if (! $user) {
+
+                                    if (!$user) {
                                         return $query->whereRaw('1 = 0');
                                     }
-                                    if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
-                                        return $query;
-                                    }
-                                    $storeIds = $user->multi_store_id ?? [];
 
-                                    return $query->whereIn('id', is_array($storeIds) ? $storeIds : []);
+                                    if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                        return $query->orderBy('name');
+                                    }
+
+                                    $storeIds = is_array($user->multi_store_id)
+                                        ? array_map('intval', $user->multi_store_id)
+                                        : [];
+
+                                    if (empty($storeIds)) {
+                                        return $query->whereRaw('1 = 0');
+                                    }
+
+                                    return $query->whereIn('id', $storeIds)->orderBy('name');
                                 }
                             )
+                            ->getOptionLabelFromRecordUsing(
+                                fn($record) => "{$record->name} ({$record->code})"
+                            )
+                            ->searchable(['name', 'code'])
                             ->preload()
                             ->required()
-                            ->label('Branch')
-                            ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->first())
+                            ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->map(fn($id) => (int) $id)->first())
                             ->live()
                             ->afterStateUpdated(fn(callable $set) => $set('assigned_engineers', []))
-                            ->dehydrated(true)
-                            ->options(
-                                fn() => Store::query()
-                                    ->get()
-                                    ->mapWithKeys(fn($store) => [
-                                        $store->id => "{$store->name} ({$store->code})",
-                                    ])
-                                    ->toArray()
-                            ),
+                            ->dehydrated(true),
 
                         Forms\Components\TextInput::make('complain_id')
                             ->label('Complain ID')
@@ -150,7 +189,7 @@ class ComplainResource extends BaseResource
                             })
                             ->required(
                                 fn(callable $get) =>
-                                in_array($get('first_action_code'), ['PKD', 'Visit'])
+                                    in_array($get('first_action_code'), ['PKD', 'Visit'])
                             )
                             ->suffixAction(
                                 Forms\Components\Actions\Action::make('fetchLocation')
@@ -265,7 +304,7 @@ class ComplainResource extends BaseResource
                         })
                         ->required(
                             fn(callable $get) =>
-                            LeadSource::find($get('lead_source_id'))?->lead_name === 'PARTNER CALL'
+                                LeadSource::find($get('lead_source_id'))?->lead_name === 'PARTNER CALL'
                         ),
 
                     Forms\Components\Select::make('staff_id')
@@ -285,7 +324,7 @@ class ComplainResource extends BaseResource
                         })
                         ->required(
                             fn(callable $get) =>
-                            LeadSource::find($get('lead_source_id'))?->lead_name === 'STAFF CALL'
+                                LeadSource::find($get('lead_source_id'))?->lead_name === 'STAFF CALL'
                         ),
 
 
@@ -306,15 +345,15 @@ class ComplainResource extends BaseResource
                         ->label('Service Type')
                         ->options(
                             fn() =>
-                            cache()->remember(
-                                'active_services',
-                                60,
-                                fn() =>
-                                Service::where('is_active', true)
-                                    ->orderBy('service_type')
-                                    ->pluck('service_type', 'service_type')
-                                    ->toArray()
-                            )
+                                cache()->remember(
+                                    'active_services',
+                                    60,
+                                    fn() =>
+                                        Service::where('is_active', true)
+                                            ->orderBy('service_type')
+                                            ->pluck('service_type', 'service_type')
+                                            ->toArray()
+                                )
                         )
                         ->required(),
 
@@ -421,7 +460,7 @@ class ComplainResource extends BaseResource
                         ->options(function (callable $get) {
                             $storeId = $get('store_id');
 
-                            if (! $storeId) {
+                            if (!$storeId) {
                                 return [];
                             }
 
@@ -463,7 +502,7 @@ class ComplainResource extends BaseResource
                     ->label('Branch')
                     ->formatStateUsing(
                         fn($state, $record) =>
-                        $record->store
+                            $record->store
                             ? "{$record->store->name} ({$record->store->code})"
                             : '-'
                     )
@@ -477,7 +516,7 @@ class ComplainResource extends BaseResource
                     ->label('Unit')
                     ->formatStateUsing(
                         fn($state, $record) =>
-                        $record->unit
+                            $record->unit
                             ? "{$record->unit->name} ({$record->unit->symbol})"
                             : '-'
                     )
@@ -527,7 +566,7 @@ class ComplainResource extends BaseResource
                         ->visible(fn($record) => $record->latitude && $record->longitude)
                         ->url(
                             fn($record) =>
-                            "https://www.google.com/maps/dir/?api=1&destination={$record->latitude},{$record->longitude}&travelmode=driving"
+                                "https://www.google.com/maps/dir/?api=1&destination={$record->latitude},{$record->longitude}&travelmode=driving"
                         )
                         ->openUrlInNewTab(),
 
@@ -540,7 +579,7 @@ class ComplainResource extends BaseResource
                         ->visible(fn($record) => filled($record->google_map_location))
                         ->url(
                             fn($record) =>
-                            str_starts_with($record->google_map_location, 'http')
+                                str_starts_with($record->google_map_location, 'http')
                                 ? $record->google_map_location
                                 : 'https://' . $record->google_map_location
                         )
@@ -633,35 +672,39 @@ class ComplainResource extends BaseResource
 
         $user = Auth::user();
 
-        if (! $user) {
+        if (!$user) {
             return $query->whereRaw('1 = 0');
         }
 
         // Admin roles: all complaints
-        if ($user->hasAnyRole([
-            'Administrator',
-            'Developer',
-            'admin',
-        ])) {
+        if (
+            $user->hasAnyRole([
+                'Administrator',
+                'Developer',
+                'admin',
+            ])
+        ) {
             return $query;
         }
 
         // IMPORTANT: Use ONLY multi_store_id
         $storeIds = $user->multi_store_id ?? [];
 
-        if (! is_array($storeIds) || empty($storeIds)) {
+        if (!is_array($storeIds) || empty($storeIds)) {
             return $query->whereRaw('1 = 0');
         }
 
         $storeIds = array_map('intval', $storeIds);
 
         // Manager / Store Manager / Team Leader
-        if ($user->hasAnyRole([
-            'Manager',
-            'Store Manager',
-            'Team Leader',
-            'Team Lead',
-        ])) {
+        if (
+            $user->hasAnyRole([
+                'Manager',
+                'Store Manager',
+                'Team Leader',
+                'Team Lead',
+            ])
+        ) {
             return $query->whereIn('store_id', $storeIds);
         }
 
