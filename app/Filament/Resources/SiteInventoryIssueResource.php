@@ -77,38 +77,43 @@ class SiteInventoryIssueResource extends BaseResource
                     //     ]))
                     //     ->dehydrated(true),
 
-                    Forms\Components\Select::make('store_id')                        
+                    Forms\Components\Select::make('store_id')
+                        ->label('Branch')
                         ->relationship(
                             name: 'store',
-                            titleAttribute: 'code',
+                            titleAttribute: 'name',
                             modifyQueryUsing: function (Builder $query) {
                                 $user = Auth::user();
-                                if (! $user) {
+
+                                if (!$user) {
                                     return $query->whereRaw('1 = 0');
                                 }
-                                if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
-                                    return $query;
-                                }
-                                $storeIds = $user->multi_store_id ?? [];
 
-                                return $query->whereIn('id', is_array($storeIds) ? $storeIds : []);
+                                if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                    return $query->orderBy('name');
+                                }
+
+                                $storeIds = is_array($user->multi_store_id)
+                                    ? array_map('intval', $user->multi_store_id)
+                                    : [];
+
+                                if (empty($storeIds)) {
+                                    return $query->whereRaw('1 = 0');
+                                }
+
+                                return $query->whereIn('id', $storeIds)->orderBy('name');
                             }
                         )
+                        ->getOptionLabelFromRecordUsing(
+                            fn($record) => "{$record->name} ({$record->code})"
+                        )
+                        ->searchable(['name', 'code'])
                         ->preload()
                         ->required()
-                        ->label('Branch')
-                        ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->first())
+                        ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->map(fn($id) => (int) $id)->first())
                         ->live()
                         ->afterStateUpdated(fn(callable $set) => $set('assigned_engineers', []))
-                        ->dehydrated(true)
-                        ->options(
-                            fn() => Store::query()
-                                ->get()
-                                ->mapWithKeys(fn($store) => [
-                                    $store->id => "{$store->name} ({$store->code})",
-                                ])
-                                ->toArray()
-                        ),
+                        ->dehydrated(true),
 
 
 
@@ -325,7 +330,7 @@ class SiteInventoryIssueResource extends BaseResource
                                 ->minValue(0)
                                 ->maxValue(
                                     fn(callable $get) =>
-                                    $get('quantity') ?? 0 // cannot return more than issued
+                                        $get('quantity') ?? 0 // cannot return more than issued
                                 )
                                 ->reactive()
                                 ->afterStateUpdated(function ($state, callable $set, callable $get) {
@@ -338,7 +343,7 @@ class SiteInventoryIssueResource extends BaseResource
                                 })
                                 ->helperText(
                                     fn(callable $get) =>
-                                    "Issued: " . ($get('quantity') ?? 0)
+                                        "Issued: " . ($get('quantity') ?? 0)
                                 ),
 
                             Textarea::make('notes')->rows(1)->columnSpanFull(),
@@ -347,7 +352,7 @@ class SiteInventoryIssueResource extends BaseResource
                         ->required()
                         ->visible(
                             fn() =>
-                            auth()->user()->hasAnyRole(['Administrator', 'Store Manager', 'Team Leader', 'Team Lead'])
+                                auth()->user()->hasAnyRole(['Administrator', 'Store Manager', 'Team Leader', 'Team Lead'])
                         )
 
                 ]),
@@ -358,7 +363,7 @@ class SiteInventoryIssueResource extends BaseResource
     {
         return $table
             ->columns([
-                Tables\Columns\TextColumn::make('store.name')->label('Branch')->formatStateUsing(fn ($state, $record) => $record->store ? "{$record->store->name} ({$record->store->code})" : '-')->searchable(['store.name', 'store.code'])->sortable()->toggleable(),
+                Tables\Columns\TextColumn::make('store.name')->label('Branch')->formatStateUsing(fn($state, $record) => $record->store ? "{$record->store->name} ({$record->store->code})" : '-')->searchable(['store.name', 'store.code'])->sortable()->toggleable(),
                 Tables\Columns\TextColumn::make('jobCard.job_id')
                     ->label('Job Card')
                     ->description(fn($record) => $record->jobCard?->complain?->complain_id)
@@ -424,26 +429,24 @@ class SiteInventoryIssueResource extends BaseResource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();
-
         $user = Auth::user();
 
-        // Admins can see everything
-        if (
-            $user &&
-            $user->hasAnyRole([
-                'Administrator',
-                'Developer',
-                'admin',
-            ])
-        ) {
+        if (!$user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
             return $query;
         }
 
-        // Everyone else sees only their own branch
-        if ($user && $user->store_id) {
-            $query->where('store_id', $user->store_id);
+        $storeIds = is_array($user->multi_store_id)
+            ? array_map('intval', $user->multi_store_id)
+            : [];
+
+        if (empty($storeIds)) {
+            return $query->whereRaw('1 = 0');
         }
 
-        return $query;
+        return $query->whereIn('store_id', $storeIds);
     }
 }
