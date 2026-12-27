@@ -50,7 +50,7 @@ class PurchaseOrderResource extends BaseResource
     // 🔹 Show badge count (only invoices where document_type = 'invoice')
     public static function getNavigationBadge(): ?string
     {
-        return static::getModel()::where('document_type', 'purchase_order')->count();
+        return (string) static::getEloquentQuery()->count();
     }
 
     // 🔹 Badge color (always primary in your case)
@@ -67,18 +67,53 @@ class PurchaseOrderResource extends BaseResource
             ->schema([
                 Grid::make(4)
                     ->schema([
+                        // Select::make('store_id')
+                        //     ->label('Branch')
+                        //     ->relationship(
+                        //         name: 'store',
+                        //         titleAttribute: 'name',
+                        //         modifyQueryUsing: fn(Builder $query) => $query->orderBy('name')
+                        //     )
+                        //     ->getOptionLabelFromRecordUsing(
+                        //         fn($record) => "{$record->name} [{$record->code}]"
+                        //     )
+                        //     ->searchable(['name', 'code'])
+                        //     ->preload()
+                        //     ->required(),
+
                         Select::make('store_id')
                             ->label('Branch')
                             ->relationship(
                                 name: 'store',
                                 titleAttribute: 'name',
-                                modifyQueryUsing: fn(Builder $query) => $query->orderBy('name')
+                                modifyQueryUsing: function (Builder $query) {
+                                    $user = Auth::user();
+
+                                    if (!$user) {
+                                        return $query->whereRaw('1 = 0');
+                                    }
+
+                                    if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                        return $query->orderBy('name');
+                                    }
+
+                                    $storeIds = is_array($user->multi_store_id)
+                                        ? array_map('intval', $user->multi_store_id)
+                                        : [];
+
+                                    if (empty($storeIds)) {
+                                        return $query->whereRaw('1 = 0');
+                                    }
+
+                                    return $query->whereIn('id', $storeIds)->orderBy('name');
+                                }
                             )
                             ->getOptionLabelFromRecordUsing(
                                 fn($record) => "{$record->name} [{$record->code}]"
                             )
                             ->searchable(['name', 'code'])
                             ->preload()
+                            ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->map(fn($id) => (int) $id)->first())
                             ->required(),
 
                         TextInput::make('number')
@@ -499,9 +534,9 @@ class PurchaseOrderResource extends BaseResource
             ->values();
 
         /*
-     * Match an invoice line against a fulfillment.
-     * A matched line is consumed to prevent duplicate amounts.
-     */
+         * Match an invoice line against a fulfillment.
+         * A matched line is consumed to prevent duplicate amounts.
+         */
         $matchInvoiceLine = function ($fulfillment) use (&$availableInvoiceItems) {
             $lineIndex = $availableInvoiceItems->search(
                 function ($line) use ($fulfillment) {
@@ -751,14 +786,40 @@ class PurchaseOrderResource extends BaseResource
         ]);
     }
 
+    // public static function getEloquentQuery(): Builder
+    // {
+    //     $user = Auth::user();
+
+    //     $query = parent::getEloquentQuery()
+    //         ->where('document_type', 'purchase_order'); // Show only 'invoice' documents
+
+    //     return $query;
+    // }
+
     public static function getEloquentQuery(): Builder
     {
         $user = Auth::user();
 
         $query = parent::getEloquentQuery()
-            ->where('document_type', 'purchase_order'); // Show only 'invoice' documents
+            ->where('document_type', 'purchase_order');
 
-        return $query;
+        if (!$user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+            return $query;
+        }
+
+        $storeIds = is_array($user->multi_store_id)
+            ? array_map('intval', $user->multi_store_id)
+            : [];
+
+        if (empty($storeIds)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereIn('store_id', $storeIds);
     }
 
     public static function table(Table $table): Table
@@ -770,7 +831,7 @@ class PurchaseOrderResource extends BaseResource
                     ->label('Branch')
                     ->formatStateUsing(
                         fn($state, $record) =>
-                        $record->store
+                            $record->store
                             ? "{$record->store->name} [{$record->store->code}]"
                             : '-'
                     )
@@ -858,7 +919,7 @@ class PurchaseOrderResource extends BaseResource
                             )->setPaper('a4', 'portrait');
 
                             return response()->streamDownload(
-                                fn() => print($pdf->output()),
+                                fn() => print ($pdf->output()),
                                 "purchase-order-{$record->number}.pdf"
                             );
                         }),
