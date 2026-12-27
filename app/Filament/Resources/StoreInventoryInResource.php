@@ -49,46 +49,139 @@ class StoreInventoryInResource extends BaseResource
                 // ----------------------------
                 // Important Info (Top Section)
                 // ----------------------------
+                // Section::make('Important Information')
+                //     ->disabled(fn() => !Auth::user()?->hasAnyRole([
+                //         'Administrator',
+                //         'Developer',
+                //         'admin',
+                //     ]))
+                //     ->schema([
+                //         Grid::make(3)->schema([
+                //             Forms\Components\Select::make('store_id')
+                //                 ->relationship(
+                //                     name: 'store',
+                //                     titleAttribute: 'code',
+                //                     modifyQueryUsing: function (Builder $query) {
+                //                         $user = Auth::user();
+                //                         if (!$user) {
+                //                             return $query->whereRaw('1 = 0');
+                //                         }
+                //                         if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                //                             return $query;
+                //                         }
+                //                         $storeIds = $user->multi_store_id ?? [];
+
+                //                         return $query->whereIn('id', is_array($storeIds) ? $storeIds : []);
+                //                     }
+                //                 )
+                //                 ->preload()
+                //                 ->required()
+                //                 ->label('Branch')
+                //                 ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->first())
+                //                 ->live()
+                //                 ->afterStateUpdated(fn(callable $set) => $set('assigned_engineers', []))
+                //                 ->dehydrated(true)
+                //                 ->options(
+                //                     fn() => Store::query()
+                //                         ->get()
+                //                         ->mapWithKeys(fn($store) => [
+                //                             $store->id => "{$store->name} ({$store->code})",
+                //                         ])
+                //                         ->toArray()
+                //                 ),
+
+                //             Select::make('received_by')
+                //                 ->label('Received By')
+                //                 ->relationship('receiver', 'name')
+                //                 ->searchable()
+                //                 ->preload()
+                //                 ->default(fn() => Auth::id())
+                //                 ->reactive()
+                //                 ->afterStateUpdated(function ($state, callable $set) {
+                //                     if ($state === 'other') {
+                //                         $set('received_by', null); // important: set null instead of 'other'
+                //                         $set('received_by_text', '');
+                //                     }
+                //                 })
+                //                 ->options(fn() => User::pluck('name', 'id')->toArray() + ['other' => 'Other'])
+                //                 ->required(fn($get) => $get('received_by_text') === null),
+
+                //             TextInput::make('received_by_text')
+                //                 ->label('Received By (Type)')
+                //                 ->visible(fn($get) => $get('received_by') === null)
+                //                 ->required(fn($get) => $get('received_by') === null),
+
+                //             Select::make('transaction_type')
+                //                 ->label('Transaction Type')
+                //                 ->options([
+                //                     'stock_in' => 'Stock In',
+                //                     'transfer' => 'Transfer from Another Store',
+                //                     'return' => 'Return',
+                //                     'adjustment' => 'Stock Adjustment',
+                //                     'damaged' => 'Damaged',
+                //                 ])
+                //                 ->default('stock_in')
+                //                 ->required(),
+
+                //             Select::make('vendor_id')
+                //                 ->label('Vendor')
+                //                 ->relationship('vendor', 'name')
+                //                 ->searchable()
+                //                 ->preload()
+                //                 ->disabled(fn($get) => filled($get('purchase_order_id')))
+                //                 ->dehydrated(true),
+
+                //             TextInput::make('invoice_no')->label('Invoice No')
+                //                 ->disabled(fn($get) => filled($get('purchase_order_id')))
+                //                 ->dehydrated(true),
+
+                //             DatePicker::make('invoice_date')->label('Invoice Date')->default(now())
+                //                 ->disabled(fn($get) => filled($get('purchase_order_id')))
+                //                 ->dehydrated(true),
+                //         ])
+                //     ]),
+
+
                 Section::make('Important Information')
-                    ->disabled(fn() => !Auth::user()?->hasAnyRole([
-                        'Administrator',
-                        'Developer',
-                        'admin',
-                    ]))
                     ->schema([
                         Grid::make(3)->schema([
                             Forms\Components\Select::make('store_id')
+                                ->label('Branch')
                                 ->relationship(
                                     name: 'store',
-                                    titleAttribute: 'code',
+                                    titleAttribute: 'name',
                                     modifyQueryUsing: function (Builder $query) {
                                         $user = Auth::user();
+
                                         if (!$user) {
                                             return $query->whereRaw('1 = 0');
                                         }
-                                        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
-                                            return $query;
-                                        }
-                                        $storeIds = $user->multi_store_id ?? [];
 
-                                        return $query->whereIn('id', is_array($storeIds) ? $storeIds : []);
+                                        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                            return $query->orderBy('name');
+                                        }
+
+                                        $storeIds = is_array($user->multi_store_id)
+                                            ? array_map('intval', $user->multi_store_id)
+                                            : [];
+
+                                        if (empty($storeIds)) {
+                                            return $query->whereRaw('1 = 0');
+                                        }
+
+                                        return $query->whereIn('id', $storeIds)->orderBy('name');
                                     }
                                 )
+                                ->getOptionLabelFromRecordUsing(
+                                    fn($record) => "{$record->name} ({$record->code})"
+                                )
+                                ->searchable(['name', 'code'])
                                 ->preload()
                                 ->required()
-                                ->label('Branch')
-                                ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->first())
-                                ->live()
-                                ->afterStateUpdated(fn(callable $set) => $set('assigned_engineers', []))
+                                ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->map(fn($id) => (int) $id)->first())
+                                ->disabled(fn() => !Auth::user()?->hasAnyRole(['Administrator', 'Developer', 'admin']))
                                 ->dehydrated(true)
-                                ->options(
-                                    fn() => Store::query()
-                                        ->get()
-                                        ->mapWithKeys(fn($store) => [
-                                            $store->id => "{$store->name} ({$store->code})",
-                                        ])
-                                        ->toArray()
-                                ),
+                                ->live(),
 
                             Select::make('received_by')
                                 ->label('Received By')
@@ -96,10 +189,12 @@ class StoreInventoryInResource extends BaseResource
                                 ->searchable()
                                 ->preload()
                                 ->default(fn() => Auth::id())
+                                ->disabled(fn() => !Auth::user()?->hasAnyRole(['Administrator', 'Developer', 'admin']))
+                                ->dehydrated(true)
                                 ->reactive()
                                 ->afterStateUpdated(function ($state, callable $set) {
                                     if ($state === 'other') {
-                                        $set('received_by', null); // important: set null instead of 'other'
+                                        $set('received_by', null);
                                         $set('received_by_text', '');
                                     }
                                 })
@@ -109,7 +204,8 @@ class StoreInventoryInResource extends BaseResource
                             TextInput::make('received_by_text')
                                 ->label('Received By (Type)')
                                 ->visible(fn($get) => $get('received_by') === null)
-                                ->required(fn($get) => $get('received_by') === null),
+                                ->required(fn($get) => $get('received_by') === null)
+                                ->dehydrated(true),
 
                             Select::make('transaction_type')
                                 ->label('Transaction Type')
@@ -121,6 +217,8 @@ class StoreInventoryInResource extends BaseResource
                                     'damaged' => 'Damaged',
                                 ])
                                 ->default('stock_in')
+                                ->disabled(fn() => !Auth::user()?->hasAnyRole(['Administrator', 'Developer', 'admin']))
+                                ->dehydrated(true)
                                 ->required(),
 
                             Select::make('vendor_id')
@@ -128,15 +226,18 @@ class StoreInventoryInResource extends BaseResource
                                 ->relationship('vendor', 'name')
                                 ->searchable()
                                 ->preload()
-                                ->disabled(fn($get) => filled($get('purchase_order_id')))
+                                ->disabled(fn($get) => filled($get('purchase_order_id')) || !Auth::user()?->hasAnyRole(['Administrator', 'Developer', 'admin']))
                                 ->dehydrated(true),
 
-                            TextInput::make('invoice_no')->label('Invoice No')
-                                ->disabled(fn($get) => filled($get('purchase_order_id')))
+                            TextInput::make('invoice_no')
+                                ->label('Invoice No')
+                                ->disabled(fn($get) => filled($get('purchase_order_id')) || !Auth::user()?->hasAnyRole(['Administrator', 'Developer', 'admin']))
                                 ->dehydrated(true),
 
-                            DatePicker::make('invoice_date')->label('Invoice Date')->default(now())
-                                ->disabled(fn($get) => filled($get('purchase_order_id')))
+                            DatePicker::make('invoice_date')
+                                ->label('Invoice Date')
+                                ->default(now())
+                                ->disabled(fn($get) => filled($get('purchase_order_id')) || !Auth::user()?->hasAnyRole(['Administrator', 'Developer', 'admin']))
                                 ->dehydrated(true),
                         ])
                     ]),
@@ -229,6 +330,40 @@ class StoreInventoryInResource extends BaseResource
                             ->schema([
                                 Select::make('purchase_order_source_id')
                                     ->label('Load from Purchase Order (PON)')
+                                    // ->options(function () {
+                                    //     $usedIds = StoreInventoryIn::query()
+                                    //         ->whereNotNull('purchase_order_id')
+                                    //         ->pluck('purchase_order_id')
+                                    //         ->toArray();
+
+                                    //     $usedPoNumbersFromPch = Invoice::query()
+                                    //         ->where('document_type', 'purchase')
+                                    //         ->whereIn('id', $usedIds)
+                                    //         ->whereNotNull('purchase_order_to_purchase_invoice_no')
+                                    //         ->pluck('purchase_order_to_purchase_invoice_no')
+                                    //         ->toArray();
+
+                                    //     // Only PON numbers that already have a Purchase Invoice (PCH) with total_amount > 0
+                                    //     $eligiblePoNumbers = Invoice::query()
+                                    //         ->where('document_type', 'purchase')
+                                    //         ->where('total_amount', '>', 0)
+                                    //         ->whereNotNull('purchase_order_to_purchase_invoice_no')
+                                    //         ->pluck('purchase_order_to_purchase_invoice_no')
+                                    //         ->unique()
+                                    //         ->toArray();
+
+                                    //     return Invoice::query()
+                                    //         ->where('document_type', 'purchase_order')
+                                    //         ->where('total_amount', '>', 0)
+                                    //         ->whereIn('number', $eligiblePoNumbers)
+                                    //         ->whereNotIn('id', $usedIds)
+                                    //         ->whereNotIn('number', $usedPoNumbersFromPch)
+                                    //         ->latest('id')
+                                    //         ->pluck('number', 'id')
+                                    //         ->toArray();
+                                    // })
+                                    ->searchable()
+
                                     ->options(function () {
                                         $usedIds = StoreInventoryIn::query()
                                             ->whereNotNull('purchase_order_id')
@@ -251,17 +386,31 @@ class StoreInventoryInResource extends BaseResource
                                             ->unique()
                                             ->toArray();
 
-                                        return Invoice::query()
+                                        $query = Invoice::query()
                                             ->where('document_type', 'purchase_order')
                                             ->where('total_amount', '>', 0)
                                             ->whereIn('number', $eligiblePoNumbers)
                                             ->whereNotIn('id', $usedIds)
-                                            ->whereNotIn('number', $usedPoNumbersFromPch)
+                                            ->whereNotIn('number', $usedPoNumbersFromPch);
+
+                                        $user = Auth::user();
+                                        if ($user && !$user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                            $storeIds = is_array($user->multi_store_id)
+                                                ? array_map('intval', $user->multi_store_id)
+                                                : [];
+
+                                            if (empty($storeIds)) {
+                                                return [];
+                                            }
+
+                                            $query->whereIn('store_id', $storeIds);
+                                        }
+
+                                        return $query
                                             ->latest('id')
                                             ->pluck('number', 'id')
                                             ->toArray();
                                     })
-                                    ->searchable()
                                     ->preload()
                                     ->live()
                                     ->afterStateUpdated(function ($state, callable $set) {
@@ -331,6 +480,32 @@ class StoreInventoryInResource extends BaseResource
 
                                 Select::make('purchase_invoice_source_id')
                                     ->label('Load from Purchase Invoice')
+                                    // ->options(function (callable $get) {
+                                    //     $usedIds = StoreInventoryIn::query()
+                                    //         ->whereNotNull('purchase_order_id')
+                                    //         ->pluck('purchase_order_id')
+                                    //         ->toArray();
+
+                                    //     $usedPoNumbers = Invoice::query()
+                                    //         ->where('document_type', 'purchase_order')
+                                    //         ->whereIn('id', $usedIds)
+                                    //         ->pluck('number')
+                                    //         ->toArray();
+
+                                    //     return Invoice::query()
+                                    //         ->where('document_type', 'purchase')
+                                    //         ->where('total_amount', '>', 0)
+                                    //         ->whereNotIn('id', $usedIds)
+                                    //         ->where(function (Builder $q) use ($usedPoNumbers) {
+                                    //             $q->whereNull('purchase_order_to_purchase_invoice_no')
+                                    //                 ->orWhereNotIn('purchase_order_to_purchase_invoice_no', $usedPoNumbers);
+                                    //         })
+                                    //         ->latest('id')
+                                    //         ->pluck('number', 'id')
+                                    //         ->toArray();
+                                    // })
+                                    ->searchable()
+
                                     ->options(function (callable $get) {
                                         $usedIds = StoreInventoryIn::query()
                                             ->whereNotNull('purchase_order_id')
@@ -343,19 +518,33 @@ class StoreInventoryInResource extends BaseResource
                                             ->pluck('number')
                                             ->toArray();
 
-                                        return Invoice::query()
+                                        $query = Invoice::query()
                                             ->where('document_type', 'purchase')
                                             ->where('total_amount', '>', 0)
                                             ->whereNotIn('id', $usedIds)
                                             ->where(function (Builder $q) use ($usedPoNumbers) {
                                                 $q->whereNull('purchase_order_to_purchase_invoice_no')
                                                     ->orWhereNotIn('purchase_order_to_purchase_invoice_no', $usedPoNumbers);
-                                            })
+                                            });
+
+                                        $user = Auth::user();
+                                        if ($user && !$user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                            $storeIds = is_array($user->multi_store_id)
+                                                ? array_map('intval', $user->multi_store_id)
+                                                : [];
+
+                                            if (empty($storeIds)) {
+                                                return [];
+                                            }
+
+                                            $query->whereIn('store_id', $storeIds);
+                                        }
+
+                                        return $query
                                             ->latest('id')
                                             ->pluck('number', 'id')
                                             ->toArray();
                                     })
-                                    ->searchable()
                                     ->preload()
                                     ->live()
                                     ->afterStateUpdated(function ($state, callable $set) {
@@ -661,29 +850,53 @@ class StoreInventoryInResource extends BaseResource
     /**
      * Restrict floors listing to manager's store.
      */
+    // public static function getEloquentQuery(): Builder
+    // {
+    //     $query = parent::getEloquentQuery();
+
+    //     $user = Auth::user();
+
+    //     // Admins can see everything
+    //     if (
+    //         $user &&
+    //         $user->hasAnyRole([
+    //             'Administrator',
+    //             'Developer',
+    //             'admin',
+    //         ])
+    //     ) {
+    //         return $query;
+    //     }
+
+    //     // Everyone else sees only their own branch
+    //     if ($user && $user->store_id) {
+    //         $query->where('store_id', $user->store_id);
+    //     }
+
+    //     return $query;
+    // }
+
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();
-
         $user = Auth::user();
 
-        // Admins can see everything
-        if (
-            $user &&
-            $user->hasAnyRole([
-                'Administrator',
-                'Developer',
-                'admin',
-            ])
-        ) {
+        if (!$user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
             return $query;
         }
 
-        // Everyone else sees only their own branch
-        if ($user && $user->store_id) {
-            $query->where('store_id', $user->store_id);
+        $storeIds = is_array($user->multi_store_id)
+            ? array_map('intval', $user->multi_store_id)
+            : [];
+
+        if (empty($storeIds)) {
+            return $query->whereRaw('1 = 0');
         }
 
-        return $query;
+        return $query->whereIn('store_id', $storeIds);
     }
 }
