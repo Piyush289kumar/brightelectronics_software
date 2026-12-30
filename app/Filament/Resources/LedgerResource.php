@@ -50,7 +50,10 @@ class LedgerResource extends BaseResource
                     ->required()
                     ->grouped()   // Groups buttons together like a toggle
                     ->inline()    // Shows them side-by-side
-                    ->default('debit'),
+                    ->default('debit')
+                    ->disabled()
+                    ->dehydrated(),
+                    
                 Forms\Components\DatePicker::make('date')
                     ->required()
                     ->default(now())
