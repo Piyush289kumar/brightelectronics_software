@@ -815,7 +815,9 @@ class JobCardResource extends BaseResource
                     ->weight('bold')
                     ->searchable()
                     ->sortable()
-                    ->toggleable(),
+                    ->toggleable()
+                    ->markdown()
+                    ->copyable(),
 
                 // new
 

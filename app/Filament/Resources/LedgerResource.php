@@ -57,18 +57,72 @@ class LedgerResource extends BaseResource
                     ->label('Transaction Date'),
 
 
+                // Forms\Components\Select::make('store_id')
+                //     ->label('Branch')
+                //     ->relationship(
+                //         name: 'store',
+                //         titleAttribute: 'name',
+                //         modifyQueryUsing: fn($query) => $query->orderBy('name')
+                //     )
+                //     ->getOptionLabelFromRecordUsing(
+                //         fn($record) => "{$record->name} ({$record->code})"
+                //     )
+                //     ->searchable(['name', 'code'])
+                //     ->preload()
+                //     ->live()
+                //     ->afterStateUpdated(function (Forms\Set $set, Forms\Get $get, $state) {
+                //         if (!$state) {
+                //             $set('account_id', null);
+                //             return;
+                //         }
+
+                //         $accountType = $get('payment_mode') === 'Cash'
+                //             ? 'cash'
+                //             : 'current_bank';
+
+                //         $account = \App\Models\Account::query()
+                //             ->where('store_id', $state)
+                //             ->where('account_type', $accountType)
+                //             ->where('is_active', true)
+                //             ->first();
+
+                //         $set('account_id', $account?->id);
+                //     }),
+
+
                 Forms\Components\Select::make('store_id')
                     ->label('Branch')
                     ->relationship(
                         name: 'store',
                         titleAttribute: 'name',
-                        modifyQueryUsing: fn($query) => $query->orderBy('name')
+                        modifyQueryUsing: function (Builder $query) {
+                            $user = Auth::user();
+
+                            if (!$user) {
+                                return $query->whereRaw('1 = 0');
+                            }
+
+                            if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                return $query->orderBy('name');
+                            }
+
+                            $storeIds = is_array($user->multi_store_id)
+                                ? array_map('intval', $user->multi_store_id)
+                                : [];
+
+                            if (empty($storeIds)) {
+                                return $query->whereRaw('1 = 0');
+                            }
+
+                            return $query->whereIn('id', $storeIds)->orderBy('name');
+                        }
                     )
                     ->getOptionLabelFromRecordUsing(
                         fn($record) => "{$record->name} ({$record->code})"
                     )
                     ->searchable(['name', 'code'])
                     ->preload()
+                    ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->map(fn($id) => (int) $id)->first())
                     ->live()
                     ->afterStateUpdated(function (Forms\Set $set, Forms\Get $get, $state) {
                         if (!$state) {
@@ -80,7 +134,7 @@ class LedgerResource extends BaseResource
                             ? 'cash'
                             : 'current_bank';
 
-                        $account = \App\Models\Account::query()
+                        $account = Account::query()
                             ->where('store_id', $state)
                             ->where('account_type', $accountType)
                             ->where('is_active', true)
@@ -234,16 +288,55 @@ class LedgerResource extends BaseResource
                     ->modalWidth('2xl')
                     ->form([
                         Grid::make(2)->schema([
+                            // Forms\Components\Select::make('store_id')
+                            //     ->label('Branch')
+                            //     ->relationship(
+                            //         name: 'store',
+                            //         titleAttribute: 'name',
+                            //         modifyQueryUsing: fn($query) => $query->orderBy('name')
+                            //     )
+                            //     ->getOptionLabelFromRecordUsing(fn($record) => "{$record->name} ({$record->code})")
+                            //     ->searchable(['name', 'code'])
+                            //     ->preload()
+                            //     ->live()
+                            //     ->afterStateUpdated(function (Forms\Set $set) {
+                            //         $set('from_account_id', null);
+                            //         $set('to_account_id', null);
+                            //     })
+                            //     ->required(),
+
+
                             Forms\Components\Select::make('store_id')
                                 ->label('Branch')
                                 ->relationship(
                                     name: 'store',
                                     titleAttribute: 'name',
-                                    modifyQueryUsing: fn($query) => $query->orderBy('name')
+                                    modifyQueryUsing: function (Builder $query) {
+                                        $user = Auth::user();
+
+                                        if (!$user) {
+                                            return $query->whereRaw('1 = 0');
+                                        }
+
+                                        if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                            return $query->orderBy('name');
+                                        }
+
+                                        $storeIds = is_array($user->multi_store_id)
+                                            ? array_map('intval', $user->multi_store_id)
+                                            : [];
+
+                                        if (empty($storeIds)) {
+                                            return $query->whereRaw('1 = 0');
+                                        }
+
+                                        return $query->whereIn('id', $storeIds)->orderBy('name');
+                                    }
                                 )
                                 ->getOptionLabelFromRecordUsing(fn($record) => "{$record->name} ({$record->code})")
                                 ->searchable(['name', 'code'])
                                 ->preload()
+                                ->default(fn() => collect(Auth::user()?->multi_store_id ?? [])->map(fn($id) => (int) $id)->first())
                                 ->live()
                                 ->afterStateUpdated(function (Forms\Set $set) {
                                     $set('from_account_id', null);
@@ -655,7 +748,32 @@ class LedgerResource extends BaseResource
                     ->default('Verified Only'),
 
                 Tables\Filters\SelectFilter::make('account_id')
-                    ->relationship('account', 'account_name')->label('Account')
+                    ->label('Account')
+                    ->relationship(
+                        name: 'account',
+                        titleAttribute: 'account_name',
+                        modifyQueryUsing: function (Builder $query) {
+                            $user = Auth::user();
+
+                            if (!$user) {
+                                return $query->whereRaw('1 = 0');
+                            }
+
+                            if ($user->hasAnyRole(['Administrator', 'Developer', 'admin'])) {
+                                return $query->orderBy('account_name');
+                            }
+
+                            $storeIds = is_array($user->multi_store_id)
+                                ? array_map('intval', $user->multi_store_id)
+                                : [];
+
+                            if (empty($storeIds)) {
+                                return $query->whereRaw('1 = 0');
+                            }
+
+                            return $query->whereIn('store_id', $storeIds)->orderBy('account_name');
+                        }
+                    ),
             ])
             ->actions([
 
